@@ -165,6 +165,8 @@ module = [
     "prefect_dask.*",
     "ecflow.*",
     "icechunk.*",
+    "xregrid.*",
+    "esmpy.*",
     "pandas.*",
     "matplotlib.*",
     "cartopy.*",
