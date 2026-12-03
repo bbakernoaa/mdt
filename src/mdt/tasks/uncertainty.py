@@ -186,12 +186,15 @@ def compute_paired_uncertainty(
     # that mixes both would show two different names for one lead.
     from mdt.tasks.grouped_stats import format_lead_day_label
 
-    # Collect the cell jobs first (region/day slicing is cheap array work), then
-    # run the bootstraps concurrently. Each bootstrap is dominated by NumPy
-    # reductions over its resample blocks, which release the GIL, so threads
-    # scale across the worker's cores. Serial cells were the bottleneck: one
-    # statistics task is ONE Dask future, so adding nodes alone could not split
-    # its ~170 cells; with `workers: w` the wall time drops by ~w.
+    # Build compact cell jobs, then run the bootstraps concurrently.
+    #
+    # Payload discipline: a job carries ONLY the three stacked sample arrays
+    # (obs / forecast / control, float32) — never the region's xr.Dataset.
+    # ``client.map`` routes arguments THROUGH THE SCHEDULER; shipping full
+    # datasets (~20 variables + coords per cell, hundreds of cells) stalled the
+    # scheduler's event loop for ~51 s, worker_client connections timed out and
+    # the sub-futures were cancelled (FutureCancelledError). The compact arrays
+    # are ~10x smaller and drop everything the bootstrap never reads.
     jobs: List[Dict[str, Any]] = []
     for region in regions:
         subset = input_data if region is None else _filter_region(input_data, str(region_var), str(region))
@@ -203,18 +206,31 @@ def compute_paired_uncertainty(
             cell = subset if day is None else _select_lead_day(subset, day)
             if cell.sizes.get("time", 0) == 0:
                 continue
-            for metric, stats_metric in supported:
-                # Bias improvement means a smaller |bias|, not a more negative
-                # signed bias: compare magnitudes via the bootstrap's target
-                # mode unless the config explicitly chose a direction.
-                metric_options = dict(options)
-                if metric in _MAGNITUDE_METRICS and "direction" not in (kwargs.get("uncertainty") or {}):
-                    metric_options["direction"] = "target"
-                    metric_options["target"] = 0.0
-                for model in models:
+            for model in models:
+                # The arrays depend on the model pair, not the metric: extract
+                # once and reuse across metrics.
+                arrays = _cell_sample_arrays(
+                    cell,
+                    obs_var=obs_var,
+                    mod_var=mod_var,
+                    model_dim=model_dim,
+                    model=model,
+                    reference=reference,
+                    subsample=subsample,
+                )
+                if arrays is None:
+                    continue
+                for metric, stats_metric in supported:
+                    # Bias improvement means a smaller |bias|, not a more negative
+                    # signed bias: compare magnitudes via the bootstrap's target
+                    # mode unless the config explicitly chose a direction.
+                    metric_options = dict(options)
+                    if metric in _MAGNITUDE_METRICS and "direction" not in (kwargs.get("uncertainty") or {}):
+                        metric_options["direction"] = "target"
+                        metric_options["target"] = 0.0
                     jobs.append(
                         {
-                            "cell": cell,
+                            "arrays": arrays,
                             "metric": metric,
                             "stats_metric": stats_metric,
                             "metric_options": metric_options,
@@ -226,15 +242,11 @@ def compute_paired_uncertainty(
 
     def _run(job: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         computed = _bootstrap_cell(
-            paired=job["cell"],
-            obs_var=obs_var,
-            mod_var=mod_var,
-            model_dim=model_dim,
-            model=job["model"],
-            reference=reference,
+            arrays=job["arrays"],
             metric=job["stats_metric"],
             options=job["metric_options"],
-            subsample=subsample,
+            model=job["model"],
+            reference=reference,
         )
         if computed is None:
             return None
@@ -370,60 +382,23 @@ def _select_lead_day(data: xr.Dataset, day: int) -> xr.Dataset:
     return data.isel(time=np.flatnonzero(mask))
 
 
-def _bootstrap_cell(
-    *,
+def _cell_sample_arrays(
     paired: xr.Dataset,
+    *,
     obs_var: str,
     mod_var: str,
     model_dim: str,
     model: str,
     reference: str,
-    metric: str,
-    options: Dict[str, Any],
     subsample: Optional[int],
-) -> Optional[Dict[str, Any]]:
-    """Run one paired bootstrap for a single model against the reference.
+) -> Optional[Dict[str, np.ndarray]]:
+    """Extract one cell's three sample arrays as compact float32 numpy.
 
-    ``_bootstrap_graph`` builds the (lazy) graph; here it is executed on the
-    worker that owns this cell. monet-stats returns Dask-backed results for
-    Dask/xarray inputs (Aero Protocol), so a cluster scheduler runs each cell's
-    bootstrap as its own task instead of serially inside one worker.
+    Runs on the parent (cheap slicing/stacking of already-materialized data).
+    The result is the ENTIRE payload a bootstrap cell task receives: shipping
+    the region's xr.Dataset instead moved ~10x more bytes through the scheduler
+    per cell and stalled its event loop (see the job-building comment above).
     """
-    result = _bootstrap_graph(
-        paired=paired,
-        obs_var=obs_var,
-        mod_var=mod_var,
-        model_dim=model_dim,
-        model=model,
-        reference=reference,
-        metric=metric,
-        options=options,
-        subsample=subsample,
-    )
-    if result is None:
-        return None
-    if hasattr(result["loss_difference"].data, "dask"):
-        # Only this cell's small graph executes — never the upstream pairing
-        # graph, which is already materialized (see GOTCHA: nested compute).
-        result = result.compute()
-    return _cell_row(result)
-
-
-def _bootstrap_graph(
-    *,
-    paired: xr.Dataset,
-    obs_var: str,
-    mod_var: str,
-    model_dim: str,
-    model: str,
-    reference: str,
-    metric: str,
-    options: Dict[str, Any],
-    subsample: Optional[int],
-) -> Optional[xr.Dataset]:
-    """Build the lazy paired-bootstrap graph for one cell (no execution)."""
-    from monet_stats import paired_block_bootstrap
-
     missing = [name for name in (obs_var, mod_var) if name not in paired]
     if missing:
         raise ValueError(f"Uncertainty task: paired data is missing {missing}; available: {sorted(map(str, paired.data_vars))}")
@@ -445,15 +420,39 @@ def _bootstrap_graph(
     control = paired[model_var].sel({model_dim: reference}, drop=True)
 
     if subsample:
-        obs, forecast, control = (
-            field.isel(time=slice(0, int(subsample))) for field in (obs, forecast, control)
-        )
+        obs, forecast, control = (field.isel(time=slice(0, int(subsample))) for field in (obs, forecast, control))
 
     obs, forecast, control = xr.align(obs, forecast, control, join="inner", copy=False)
-    obs, forecast, control = (_stack_samples(field) for field in (obs, forecast, control))
+    arrays = {}
+    for key, field in (("obs", obs), ("forecast", forecast), ("control", control)):
+        stacked = _stack_samples(field)
+        arrays[key] = np.ascontiguousarray(np.asarray(stacked.values), dtype=np.float32)
+    if arrays["obs"].size == 0:
+        return None
+    return arrays
 
+
+def _bootstrap_cell(
+    *,
+    arrays: Dict[str, np.ndarray],
+    metric: str,
+    options: Dict[str, Any],
+    model: str,
+    reference: str,
+) -> Optional[Dict[str, Any]]:
+    """Run one paired bootstrap on the cell's compact sample arrays.
+
+    monet-stats accepts xarray/numpy natively (Aero Protocol); the inputs here
+    are numpy-backed, so the computation is eager and self-contained on the
+    worker that owns this cell task — no upstream graph, no nested compute.
+    """
+    from monet_stats import paired_block_bootstrap
+
+    obs, forecast, control = (
+        xr.DataArray(arrays[key], dims="sample") for key in ("obs", "forecast", "control")
+    )
     try:
-        return paired_block_bootstrap(
+        result = paired_block_bootstrap(
             obs,
             forecast,
             control,
@@ -470,6 +469,9 @@ def _bootstrap_graph(
     except ValueError as error:
         logger.warning("Uncertainty bootstrap failed for %s vs %s (%s): %s", model, reference, metric, error)
         return None
+    if hasattr(result["loss_difference"].data, "dask"):
+        result = result.compute()
+    return _cell_row(result)
 
 
 def _cell_row(result: xr.Dataset) -> Dict[str, Any]:

@@ -117,6 +117,15 @@ def main(argv: Optional[List[str]] = None) -> None:
         raise SystemExit("usage: python -m mdt.allocation CONFIG_PATH")
     config_path = argv[0]
 
+    # Cap native thread pools BEFORE numpy/AXIS import. With many ranks per
+    # node, each rank's OpenMP/BLAS defaulting to the full core count
+    # oversubscribes the node by orders of magnitude; the scheduler's event
+    # loop then starves (observed: 51 s stalls -> worker_client timeouts ->
+    # FutureCancelledError). Dask already parallelizes across ranks/threads;
+    # per-op native threading adds nothing here. An explicit user setting wins.
+    for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+        os.environ.setdefault(var, "1")
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
     info = detect_allocation()
