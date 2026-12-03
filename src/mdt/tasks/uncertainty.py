@@ -49,7 +49,8 @@ import xarray as xr
 
 logger = logging.getLogger(__name__)
 
-#: Metrics monet-stats' paired bootstrap understands, keyed by MDT spelling.
+#: Metrics monet-stats' paired bootstrap understands natively, keyed by MDT
+#: spelling. These run the fast rolling-sum code path.
 BOOTSTRAP_METRICS = {
     "rmse": "RMSE",
     "mse": "MSE",
@@ -62,6 +63,64 @@ BOOTSTRAP_METRICS = {
 #: signed value: a bias of -0.2 K beats +1.0 K. These run the bootstrap in
 #: target mode (target 0), i.e. they compare |score - 0| between the models.
 _MAGNITUDE_METRICS = {"mb", "bias"}
+
+#: Higher-is-better skill metrics. The bootstrap's ``direction="higher"`` flips
+#: the loss sign so a NEGATIVE cell still means the forecast model is better.
+_HIGHER_IS_BETTER = {"r", "corr", "ioa", "ioa_m", "ets", "csi", "pod", "hss", "sr", "f1"}
+
+
+def _callable_metric(metric: str, threshold: Optional[float] = None) -> Any:
+    """Wrap a monet-stats metric as a two-vector callable for the bootstrap.
+
+    The paired bootstrap accepts any ``metric(obs, model) -> float`` callable
+    (its generic resampling path). This keeps every statistic defined upstream
+    in monet-stats — MDT only selects and parameterizes it.
+
+    Thresholded event scores (ETS/CSI/...) binarize both sides at ``threshold``
+    via monet-stats' own minval convention, so the contingency table counted
+    inside each resample is the upstream definition.
+    """
+    import monet_stats
+
+    name = {"r": "pearsonr", "corr": "pearsonr", "ioa": "IOA_m", "ioa_m": "IOA_m"}.get(metric, metric.upper())
+    func = getattr(monet_stats, name, None)
+    if func is None:
+        raise ValueError(f"Uncertainty metric '{metric}' has no monet-stats function '{name}'.")
+    if metric in {"ets", "csi", "pod", "hss", "sr", "f1"}:
+        if threshold is None:
+            raise ValueError(f"Uncertainty metric '{metric}' is a thresholded event score; set `threshold:` on the task.")
+
+        def event_score(obs: np.ndarray, mod: np.ndarray) -> float:
+            return float(func(obs, mod, minval=float(threshold)))
+
+        event_score.__name__ = f"{name}_ge_{threshold:g}"
+        return event_score
+
+    def score(obs: np.ndarray, mod: np.ndarray) -> float:
+        return float(func(obs, mod))
+
+    score.__name__ = name
+    return score
+
+
+#: Every metric the uncertainty path can bootstrap: native + callable-based.
+CALLABLE_METRICS = ("crmse", "r", "corr", "ioa", "ioa_m", "ets", "csi", "pod", "hss")
+
+
+def _metric_direction(metric: str, configured: Optional[str]) -> Dict[str, Any]:
+    """Per-metric loss direction for the paired bootstrap.
+
+    An explicit ``uncertainty.direction`` wins for every metric; otherwise the
+    metric's own semantics decide: magnitudes target 0, skill scores are
+    higher-is-better, errors lower-is-better.
+    """
+    if configured:
+        return {"direction": configured}
+    if metric in _MAGNITUDE_METRICS:
+        return {"direction": "target", "target": 0.0}
+    if metric in _HIGHER_IS_BETTER:
+        return {"direction": "higher"}
+    return {"direction": "lower"}
 
 
 def _coerce_uncertainty_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
@@ -160,16 +219,26 @@ def compute_paired_uncertainty(
         raise ValueError(f"Uncertainty task '{name}': nothing to compare against '{reference}'.")
 
     wanted = [str(metric).lower() for metric in metrics]
-    supported = [(metric, BOOTSTRAP_METRICS[metric]) for metric in wanted if metric in BOOTSTRAP_METRICS]
+    threshold = kwargs.get("threshold")
+    supported: List[tuple[str, Any]] = []
+    skipped: List[str] = []
+    for metric in wanted:
+        if metric in BOOTSTRAP_METRICS:
+            supported.append((metric, BOOTSTRAP_METRICS[metric]))
+        elif metric in CALLABLE_METRICS:
+            # Wraps the monet-stats function; every statistic stays upstream.
+            supported.append((metric, _callable_metric(metric, threshold)))
+        else:
+            skipped.append(metric)
     if not supported:
         raise ValueError(
             f"Uncertainty task '{name}': metrics {wanted} are not supported by the paired bootstrap; "
-            f"choose from {sorted(BOOTSTRAP_METRICS)}."
+            f"choose from {sorted(set(BOOTSTRAP_METRICS) | set(CALLABLE_METRICS))}."
         )
-    skipped = [metric for metric in wanted if metric not in BOOTSTRAP_METRICS]
     if skipped:
         logger.info("Uncertainty task '%s': skipping non-bootstrappable metric(s) %s.", name, skipped)
-
+    # The event label keeps thresholded scores distinguishable on a scorecard:
+    # two ETS rows at different thresholds are different statistics.
     variable = str(kwargs.get("label") or obs_var)
     grouping = kwargs.get("group_by") or []
     grouping = [grouping] if isinstance(grouping, str) else list(grouping)
@@ -221,17 +290,18 @@ def compute_paired_uncertainty(
                 if arrays is None:
                     continue
                 for metric, stats_metric in supported:
-                    # Bias improvement means a smaller |bias|, not a more negative
-                    # signed bias: compare magnitudes via the bootstrap's target
-                    # mode unless the config explicitly chose a direction.
+                    # Direction follows the metric's semantics unless the config
+                    # explicitly chose one: |bias| targets 0, skill scores are
+                    # higher-is-better, errors lower-is-better. The loss sign is
+                    # adjusted so NEGATIVE always means the forecast model wins.
                     metric_options = dict(options)
-                    if metric in _MAGNITUDE_METRICS and "direction" not in (kwargs.get("uncertainty") or {}):
-                        metric_options["direction"] = "target"
-                        metric_options["target"] = 0.0
+                    metric_options.update(
+                        _metric_direction(metric, (kwargs.get("uncertainty") or {}).get("direction"))
+                    )
                     jobs.append(
                         {
                             "arrays": arrays,
-                            "metric": metric,
+                            "metric": metric if threshold is None or metric not in {"ets", "csi", "pod", "hss", "sr", "f1"} else f"{metric}>={threshold:g}",
                             "stats_metric": stats_metric,
                             "metric_options": metric_options,
                             "model": model,

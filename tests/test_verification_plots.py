@@ -184,7 +184,7 @@ def test_scorecard_renders_per_model_series(tmp_path):
 def test_paired_frame_adds_error_and_region():
     """The tidy frame carries obs, mod, error and the region label."""
     frame = paired_frame(_paired_ds(), "temperature", "TMP", "region")
-    assert list(frame.columns) == ["obs", "mod", "region", "error"]
+    assert list(frame.columns) == ["obs", "mod", "region", "time", "error"]
     assert {"AAA", "BBB"} == set(frame["region"])
     finite = frame.dropna()
     assert np.allclose(finite["error"], finite["mod"] - finite["obs"])
@@ -333,10 +333,13 @@ def test_statsmap_routes_fields_to_the_spatial_renderer(tmp_path):
 
 
 def test_verification_plot_types_are_registered():
-    """The dispatch set and the builders stay in sync."""
+    """The dispatch set and the builders stay in sync (spelling-normalized)."""
     from mdt.tasks.verification_plots import _BUILDERS
 
-    assert set(_BUILDERS) == set(VERIFICATION_PLOT_TYPES)
+    def norm(names):
+        return {str(n).lower().replace("_", "").replace("-", "") for n in names}
+
+    assert norm(_BUILDERS) == norm(VERIFICATION_PLOT_TYPES)
 
 
 def test_statsmap_drops_two_dimensional_coordinate_aliases(tmp_path):

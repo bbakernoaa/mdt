@@ -21,37 +21,45 @@
 #   * GEFS-Aerosol -- tot_pm25_param193, remote
 #
 # Observations:
-#   * GHCNh   -- globally stratified AR6 subset (1 station ID per line)
+#   * GHCNh   -- the FULL hourly network (global bounding box), not a subset:
+#     every published station in the window verifies. This is the realistic
+#     evaluation sample and the real scaling test for the pairing/bootstrap.
 #   * OpenAQ  -- US AirNow PM2.5 sites
 #   * ERA5    -- GRIDDED analysis, used only for spatial statistics maps
 #
 # Regions: MONET's `giorgi` mask (19 macro regions) supplies both the label
-# variable at pairing and the region list for statistics and figures. It is used
-# for this short test because the 58-region `ipcc_ar6` set costs ~3x the figures
-# and tables for no extra diagnostic value across 3 days. The lead-time
-# statistics use `glb_zonal` (5 latitude bands) so the hierarchical scorecard
-# stays readable as 5 zones x 6 forecast days. MONET owns region definitions;
-# MDT only asks for a mask by name. The mask name at pairing MUST equal the
-# `region_mask` used downstream: it is also the name of the label variable.
+# variable at pairing and the region list for statistics and figures. The
+# lead-time statistics use `glb_zonal` (5 latitude bands) so the hierarchical
+# scorecard stays readable as 5 zones x 6 forecast days. MONET owns region
+# definitions; MDT only asks for a mask by name. Both masks are attached ONCE
+# at pairing (a list), so no downstream task re-rasterizes.
 #
-# FIGURES
-#   statistics tables   one per region per variable per model
-#   scorecard           region x variable(x model), coloured by RMSE and by bias
-#   ridgeline           error distribution per region AND model
-#   radar               normalized skill, one chart per region, all models
-#   taylor              one diagram per region, models overlaid
-#   performance         warm-event exceedance, one marker set per model
-#   timeseriesstat      domain-mean error through time
-#   spatial_bias_scatter per-region station bias panels
-#   statsmap            per-cell RMSE/bias fields from the GRIDDED ERA5 pairing
+# FIGURES — an EVS-style evaluation report, no raw .md tables:
+#   §1 headline    METviewer DIFF scorecards (significance of GCAFS vs GEFS
+#                  improvement per statistic/region/lead), metric set spans
+#                  magnitude (RMSE), robustness (MAE), offset (|MB|), random
+#                  error (CRMSE), pattern skill (R) and agreement (IOA)
+#   §2 skill       soccer/goal diagrams, Taylor (T/Td/WSPD), radar
+#   §3 structure   ridgelines, conditional bias, conditional quantiles,
+#                  KDE distributions, diurnal error (hour x lead), fingerprint
+#   §4 time        statistical timeseries (RMSE/bias/corr through valid time),
+#                  temporal scorecard (metric x day), lead scorecards
+#   §5 events      performance diagrams (warm T2m, windy 10 m), ETS/CSI/POD
+#                  significance rows, PM2.5 scatter
+#   §6 spatial     statsmaps vs ERA5, station bias maps, model|obs|diff case
+#                  panel, station meteograms (NYC / LAX / Boston / Heathrow)
 #
 # DELIBERATELY NOT INCLUDED (and why)
+#   * upper-air (Z500/T850...): this GCAFS archive has NO pressure-level MET.
+#     master carries surface/hybrid fields only; pres_a/pres_b products are
+#     aerosol-only (PMTF/PMTC/AOTK at 1000-100 mb). Add when the archive grows.
+#   * ensemble figures (rank histogram, spread-skill, reliability, ROC, Brier,
+#     REV): only the GEFS CONTROL member is used; add members for those.
+#   * windrose comparison: model wind DIRECTION is not derived at pairing
+#     (speed is); obs-only windroses would not be a comparison.
 #   * precipitation performance diagrams: GCAFS APCP is a 6-hourly accumulator
-#     while GHCNh precipitation is hourly, so event windows do not align. A
-#     correct comparison needs accumulation-window metadata from the model.
-#     Performance diagrams therefore use instantaneous temperature exceedance.
-#   * radiation: needs the SURFRAD/SOLRAD sites (separate example, because the
-#     site list and QC handling are their own concern).
+#     while GHCNh precipitation is hourly, so event windows do not align.
+#   * radiation: needs the SURFRAD/SOLRAD sites (separate example).
 #   * GHRSST: current GCAFS output has no ocean skin temperature field.
 #
 # NOTE ON GEFS-AEROSOL FILTERS: the chem file's .idx labels (AOTK, PMTF, PMTC)
@@ -205,8 +213,10 @@ data:
       # 8 May for the long leads to have anything to verify against.
       start_date: "2026-05-01"
       end_date: "2026-05-08"
-      # Globally stratified AR6 subset (<=20 stations/region), one ID per line.
-      stations_file: "docs/examples/data/ghcnh_ar6_global_stations.txt"
+      # FULL network: a global box selects every published station in the
+      # window (stations without a published year file are skipped and logged).
+      box: [-90.0, -180.0, 90.0, 180.0]
+      n_procs: 8
       variables:
         - temperature
         - dew_point_temperature
@@ -236,11 +246,11 @@ data:
 prep:
   store_dir: ./zarr_stores
   summary_file: prep_summary_verify_short.json
-  # A multi-month station record exceeds the 8 GB default Dask worker limit in
-  # a single save task; the scheduler then refuses to schedule it.
-  memory_limit: "24GB"
+  # The FULL GHCNh network for 8 days is a multi-GB dependency; size the prep
+  # worker so the scheduler accepts the save task.
+  memory_limit: "64GB"
   workers: 1
-  threads_per_worker: 4
+  threads_per_worker: 8
 
 # -------------------------------------------------------------------------
 # Pairings. `sources` (plural) stacks models on a `model` dimension, which is
@@ -263,6 +273,7 @@ pairing:
     sources: ["gcafs_aer", "gefs_aer"]
     target: "openaq_pm25"
     method: "bilinear"
+    mask: giorgi
     kwargs:
       time_tolerance: "90min"
 
@@ -277,64 +288,9 @@ pairing:
       time_tolerance: "3h"
 
 statistics:
-  # ---- Point verification (multi-model x region) ----------------------
-  temp_stats:
-    input: "pair_met_multi"
-    region_mask: giorgi
-    regions: all
-    metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
-    kwargs:
-      obs_var: "temperature"
-      mod_var: "temperature"
-      savename: "gcafs_verify_temp_{region}.md"
-  dewpoint_stats:
-    input: "pair_met_multi"
-    region_mask: giorgi
-    regions: all
-    metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
-    kwargs:
-      obs_var: "dew_point_temperature"
-      mod_var: "dew_point_temperature"
-      savename: "gcafs_verify_dewpoint_{region}.md"
-  wind_stats:
-    input: "pair_met_multi"
-    region_mask: giorgi
-    regions: all
-    metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
-    kwargs:
-      obs_var: "wind_speed"
-      # Derived from u/v on both models, so the comparison is like-for-like.
-      mod_var: "WSPD_10maboveground"
-      savename: "gcafs_verify_wind_{region}.md"
-  pressure_stats:
-    input: "pair_met_multi"
-    region_mask: giorgi
-    regions: all
-    metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
-    kwargs:
-      # GHCNh station_level_pressure is the model's surface PRES quantity;
-      # sea_level_pressure would need a model SLP field.
-      obs_var: "station_level_pressure"
-      mod_var: "pressure"
-      savename: "gcafs_verify_pressure_{region}.md"
-  humidity_stats:
-    input: "pair_met_multi"
-    region_mask: giorgi
-    regions: all
-    metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
-    kwargs:
-      obs_var: "relative_humidity"
-      mod_var: "relative_humidity"
-      savename: "gcafs_verify_humidity_{region}.md"
-  pm25_stats:
-    input: "pair_aer_multi"
-    region_mask: giorgi
-    regions: all
-    metrics: ["rmse", "mb", "mae", "r2", "fac2"]
-    kwargs:
-      obs_var: "pm25_ugm3"
-      mod_var: "tot_pm25_param193"
-      savename: "gcafs_verify_pm25_{region}.md"
+  # No raw table jobs: every number this evaluation reports is drawn as a
+  # figure. The uncertainty tasks below feed the scorecards/soccer plots, and
+  # the two gridded field tasks feed the maps — all in-memory, zero .md files.
 
   # ---- Pairwise significance (drives the METviewer scorecards) ---------
   # A METviewer scorecard colours each cell by whether that model's score
@@ -342,18 +298,28 @@ statistics:
   # bootstrap rather than a plain per-region score. `compare` names the
   # baseline; `uncertainty` tunes the resampling. One task per variable,
   # because a paired difference is defined for one quantity at a time.
+  #
+  # METRIC SET — each statistic showcases a different error attribute:
+  #   rmse  total error magnitude        mae   outlier-robust typical error
+  #   mb    |bias| offset improvement    crmse random error (bias removed)
+  #   r     pattern/timing skill         ioa_m bounded overall agreement
+  # Direction follows semantics: errors lower-is-better, |bias| targets 0,
+  # skill higher-is-better — a green cell always means GCAFS is better.
+  # max_samples caps the per-cell bootstrap so the FULL network stays
+  # affordable (and within the callable-metric resampling budget).
   unc_temp:
     input: "pair_met_multi"
     region_mask: giorgi
     regions: all
     compare: "gefs_ctrl"
     models: ["gcafs_met", "gefs_ctrl"]
-    metrics: ["rmse", "mae", "mb"]
+    metrics: ["rmse", "mae", "mb", "crmse", "r", "ioa_m"]
     uncertainty:
       n_boot: 2000
       block_size: 6          # ~36 h blocks: keeps autocorrelated weather together
       confidence_level: 0.95
       seed: 42
+      max_samples: 4000
     kwargs:
       obs_var: "temperature"
       mod_var: "temperature"
@@ -364,8 +330,8 @@ statistics:
     regions: all
     compare: "gefs_ctrl"
     models: ["gcafs_met", "gefs_ctrl"]
-    metrics: ["rmse", "mae", "mb"]
-    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    metrics: ["rmse", "mae", "mb", "crmse"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42, max_samples: 4000}
     kwargs:
       obs_var: "dew_point_temperature"
       mod_var: "dew_point_temperature"
@@ -376,8 +342,8 @@ statistics:
     regions: all
     compare: "gefs_ctrl"
     models: ["gcafs_met", "gefs_ctrl"]
-    metrics: ["rmse", "mae", "mb"]
-    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    metrics: ["rmse", "mae", "mb", "crmse"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42, max_samples: 4000}
     kwargs:
       obs_var: "wind_speed"
       mod_var: "WSPD_10maboveground"
@@ -389,7 +355,7 @@ statistics:
     compare: "gefs_ctrl"
     models: ["gcafs_met", "gefs_ctrl"]
     metrics: ["rmse", "mae", "mb"]
-    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42, max_samples: 4000}
     kwargs:
       obs_var: "station_level_pressure"
       mod_var: "pressure"
@@ -401,11 +367,42 @@ statistics:
     compare: "gefs_ctrl"
     models: ["gcafs_met", "gefs_ctrl"]
     metrics: ["rmse", "mae", "mb"]
-    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42, max_samples: 4000}
     kwargs:
       obs_var: "relative_humidity"
       mod_var: "relative_humidity"
       label: "RH (%)"
+
+  # Aerosol head-to-head: same DIFF semantics for PM2.5 vs OpenAQ.
+  unc_pm25:
+    input: "pair_aer_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_aer"
+    models: ["gcafs_aer", "gefs_aer"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 4, confidence_level: 0.95, seed: 42, max_samples: 4000}
+    kwargs:
+      obs_var: "pm25_ugm3"
+      mod_var: "tot_pm25_param193"
+      label: "PM2.5 (ug/m3)"
+
+  # Thresholded EVENT skill (EVS categorical stats): is GCAFS significantly
+  # better at detecting warm events? monet-stats' contingency definitions are
+  # resampled inside each bootstrap replicate.
+  unc_temp_events:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["ets", "csi", "pod"]
+    threshold: 293.15        # 20 degC warm event
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42, max_samples: 2000}
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      label: "T2m >= 20C"
 
   # Region x forecast-day cells, so one scorecard can show whether a model's
   # advantage holds at every lead or washes out by day 5.
@@ -416,8 +413,8 @@ statistics:
     group_by: [region, lead_day]
     compare: "gefs_ctrl"
     models: ["gcafs_met", "gefs_ctrl"]
-    metrics: ["rmse"]
-    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    metrics: ["rmse", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42, max_samples: 4000}
     kwargs:
       obs_var: "temperature"
       mod_var: "temperature"
@@ -429,16 +426,15 @@ statistics:
     group_by: [region, lead_day]
     compare: "gefs_ctrl"
     models: ["gcafs_met", "gefs_ctrl"]
-    metrics: ["rmse"]
-    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    metrics: ["rmse", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42, max_samples: 4000}
     kwargs:
       obs_var: "wind_speed"
       mod_var: "WSPD_10maboveground"
       label: "WSPD (m/s)"
 
   # ---- Gridded field statistics (dim=[time] keeps the map) -----------
-  # A representative region subset: every region would mean 58 maps per
-  # metric, which is mostly redundant for a spatial-structure figure.
+  # In-memory only (no savename): the statsmaps below consume the fields.
   era5_temp_field:
     input: "pair_era5_grid"
     region_mask: giorgi
@@ -448,7 +444,6 @@ statistics:
       obs_var: "temperature_2m"
       mod_var: "temperature"
       dim: ["time"]
-      savename: "gcafs_verify_era5_temp_{region}.md"
   era5_wind_field:
     input: "pair_era5_grid"
     region_mask: giorgi
@@ -458,32 +453,6 @@ statistics:
       obs_var: "u_wind_10m"
       mod_var: "u_wind"
       dim: ["time"]
-      savename: "gcafs_verify_era5_wind_{region}.md"
-
-  # ---- Feature 003: region x forecast-day statistics -------------------
-  # One flox pass covers every (region, day) combination, so cost tracks data
-  # size rather than group count. A coarse mask keeps the scorecard readable:
-  # 5 latitude bands x 6 days = 30 columns, versus 348 with the AR6 set.
-  temp_by_lead:
-    input: "pair_met_multi"
-    region_mask: glb_zonal
-    regions: all
-    group_by: [region, lead_day]
-    metrics: ["rmse", "mb", "r2", "ioa_m"]
-    kwargs:
-      obs_var: "temperature"
-      mod_var: "temperature"
-      savename: "gcafs_verify_lead_temp.md"
-  wind_by_lead:
-    input: "pair_met_multi"
-    region_mask: glb_zonal
-    regions: all
-    group_by: [region, lead_day]
-    metrics: ["rmse", "mb", "r2", "ioa_m"]
-    kwargs:
-      obs_var: "wind_speed"
-      mod_var: "WSPD_10maboveground"
-      savename: "gcafs_verify_lead_wind.md"
 
 plots:
   # ---- Feature 003: the hierarchical lead scorecard --------------------
@@ -569,7 +538,7 @@ plots:
     input: [unc_temp, unc_dewpoint, unc_wind, unc_pressure, unc_humidity]
     type: "metviewer"
     kwargs:
-      metrics: ["rmse", "mae", "mb"]
+      metrics: ["rmse", "mae", "mb", "crmse", "r", "ioa_m"]
       x: "region"
       y: "variable"
       confidence_level: 0.95
@@ -600,6 +569,55 @@ plots:
         unc_wind_by_lead: "WSPD (m/s)"
       title: "Head-to-head by forecast day vs GEFS control"
       savename: "gcafs_verify_head_to_head_lead.png"
+
+  # Event-skill significance: ETS/CSI/POD for the 20 degC warm event.
+  scorecard_events:
+    input: "unc_temp_events"
+    type: "metviewer"
+    kwargs:
+      x: "region"
+      y: "metric"
+      confidence_level: 0.95
+      min_n: 30
+      title: "Warm-event (T2m >= 20C) detection skill vs GEFS control"
+      savename: "gcafs_verify_scorecard_events.png"
+
+  # Aerosol head-to-head.
+  scorecard_pm25:
+    input: "unc_pm25"
+    type: "metviewer"
+    kwargs:
+      x: "region"
+      y: "metric"
+      confidence_level: 0.95
+      min_n: 30
+      title: "PM2.5 vs OpenAQ: GCAFS minus GEFS-Aerosol"
+      savename: "gcafs_verify_scorecard_pm25.png"
+
+  # ---- §2 Skill: soccer/goal diagrams (the EVS evaluation staple) ------
+  # Points are each model's OWN bias vs centered RMSE per region, inside goal
+  # and criteria boxes. Same bootstrap rows as the scorecards, so the diagram
+  # and the significance table can never disagree.
+  soccer_temp:
+    input: "unc_temp"
+    type: "soccer"
+    kwargs:
+      bias_metric: "mb"
+      error_metric: "crmse"
+      goal: {bias: 1.0, error: 3.0}
+      criteria: {bias: 2.0, error: 5.0}
+      title: "T2m goal diagram (K): bias vs centered RMSE"
+      savename: "gcafs_verify_soccer_temp.png"
+  soccer_wind:
+    input: "unc_wind"
+    type: "soccer"
+    kwargs:
+      bias_metric: "mb"
+      error_metric: "crmse"
+      goal: {bias: 0.5, error: 1.5}
+      criteria: {bias: 1.0, error: 2.5}
+      title: "10 m wind goal diagram (m/s)"
+      savename: "gcafs_verify_soccer_wind.png"
 
   # ---- Ridgeline: one ridge per region AND model ----------------------
   ridge_temp_error:
@@ -652,6 +670,87 @@ plots:
       label1: "GHCNh"
       show_error_table: true
       savename: "gcafs_verify_taylor_temp_{region}.png"
+  taylor_dewpoint:
+    input: "pair_met_multi"
+    type: "taylor"
+    regions: ["WNA", "MED"]
+    kwargs:
+      var1: "dew_point_temperature"
+      var2: "dew_point_temperature"
+      label1: "GHCNh"
+      show_error_table: true
+      savename: "gcafs_verify_taylor_dewpoint_{region}.png"
+  taylor_wind:
+    input: "pair_met_multi"
+    type: "taylor"
+    regions: ["WNA", "MED"]
+    kwargs:
+      var1: "wind_speed"
+      var2: "WSPD_10maboveground"
+      label1: "GHCNh"
+      show_error_table: true
+      savename: "gcafs_verify_taylor_wind_{region}.png"
+
+  # ---- §3 Error structure ---------------------------------------------
+  # Conditional bias: error vs forecast-value bins — exposes regime-dependent
+  # bias (warm days too cold, cold days too warm) a mean bias hides.
+  conditional_bias_temp:
+    input: "pair_met_multi"
+    type: "conditional_bias"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      bins: 10
+      title: "T2m conditional bias by observed-value bin"
+      savename: "gcafs_verify_condbias_temp.png"
+  # Conditional quantiles: forecast distribution within observed-value bins —
+  # calibration across the range, one panel per model.
+  conditional_quantile_temp:
+    input: "pair_met_multi"
+    type: "conditional_quantile"
+    kwargs:
+      obs_col: "temperature"
+      mod_col: "temperature"
+      bins: 10
+      quantiles: [0.1, 0.25, 0.5, 0.75, 0.9]
+      title: "T2m conditional quantiles (calibration)"
+      savename: "gcafs_verify_condquant_temp.png"
+  # Distribution shape: obs and both models as KDE overlays per region.
+  kde_temp:
+    input: "pair_met_multi"
+    type: "kde"
+    regions: ["WNA", "MED", "SAH"]
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      fill: true
+      title: "T2m distributions: obs vs models"
+      savename: "gcafs_verify_kde_temp_{region}.png"
+  # Diurnal error: hour-of-day x forecast-day bias, one figure per model.
+  # With 12z-only cycles every lead verifies at one UTC hour per day — this
+  # figure SHOWS that sampling honestly instead of hiding it.
+  diurnal_temp:
+    input: "pair_met_multi"
+    type: "diurnal_error"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      second_dim: "lead_day"
+      metric: "bias"
+      title: "T2m bias: hour of day x forecast day"
+      savename: "gcafs_verify_diurnal_temp.png"
+  # Fingerprint: error by hour x date, the EVS time-completeness view.
+  fingerprint_temp:
+    input: "pair_met_multi"
+    type: "fingerprint"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      val_col: "error"
+      x_scale: "hour"
+      y_scale: "date"
+      title: "T2m error fingerprint (hour x date)"
+      savename: "gcafs_verify_fingerprint_temp.png"
 
   # ---- Performance: warm-event exceedance, per model ------------------
   perf_temp_warm:
@@ -665,8 +764,19 @@ plots:
       label: "level"
       title: "Warm-event performance (T2m thresholds)"
       savename: "gcafs_verify_perf_temp_{region}.png"
+  perf_wind_gale:
+    input: "pair_met_multi"
+    type: "performance"
+    regions: ["WNA", "MED"]
+    kwargs:
+      obs_var: "wind_speed"
+      mod_var: "WSPD_10maboveground"
+      thresholds: [5.0, 10.0, 15.0]            # fresh / strong / near-gale
+      label: "level"
+      title: "Windy-event performance (10 m thresholds)"
+      savename: "gcafs_verify_perf_wind_{region}.png"
 
-  # ---- Timeseries statistics ------------------------------------------
+  # ---- §4 Statistical timeseries ---------------------------------------
   timeseries_temp_bias:
     input: "pair_met_multi"
     type: "timeseriesstat"
@@ -685,6 +795,40 @@ plots:
       freq: "1D"
       title: "10 m wind speed error through time (all stations, both models)"
       savename: "gcafs_verify_timeseries_wind.png"
+  timeseries_temp_rmse:
+    input: "pair_met_multi"
+    type: "timeseriesstat"
+    kwargs:
+      var1: "temperature"
+      var2: "temperature"
+      stat: "rmse"
+      freq: "6h"
+      title: "T2m RMSE through valid time (both models)"
+      savename: "gcafs_verify_timeseries_temp_rmse.png"
+  timeseries_temp_corr:
+    input: "pair_met_multi"
+    type: "timeseriesstat"
+    kwargs:
+      var1: "temperature"
+      var2: "temperature"
+      stat: "corr"
+      freq: "6h"
+      title: "T2m correlation through valid time (both models)"
+      savename: "gcafs_verify_timeseries_temp_corr.png"
+  # Temporal scorecard: RMSE per region x valid day, the EVS time-scorecard.
+  temporal_rmse:
+    input: "pair_met_multi"
+    type: "temporal_scorecard"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      value: "rmse"
+      freq: "D"
+      y: "region"
+      region_var: "giorgi"
+      cmap: "YlOrRd"
+      title: "T2m RMSE by region and valid day"
+      savename: "gcafs_verify_temporal_rmse.png"
 
   # ---- Station bias panels --------------------------------------------
   temp_bias_maps:
@@ -744,6 +888,54 @@ plots:
       title: "GCAFS and GEFS-Aerosol vs OpenAQ PM2.5"
       alpha: 0.6
       savename: "gcafs_verify_pm25_scatter.png"
+
+  # ---- §6 Case studies --------------------------------------------------
+  # Synoptic panel: model | analysis | difference for one valid time.
+  spatial_case_temp:
+    input: "pair_era5_grid"
+    type: "spatial_comparison"
+    kwargs:
+      obs_var: "temperature_2m"
+      mod_var: "temperature"
+      title: "T2m case study: GCAFS | ERA5 | difference"
+      savename: "gcafs_verify_spatial_case_temp.png"
+  # Station meteograms: obs trace against both forecasts through the window.
+  meteogram_nyc:
+    input: "pair_met_multi"
+    type: "meteogram"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      station: "USW00094728"
+      title: "T2m at New York Central Park"
+      savename: "gcafs_verify_meteogram_nyc.png"
+  meteogram_lax:
+    input: "pair_met_multi"
+    type: "meteogram"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      station: "USW00023174"
+      title: "T2m at Los Angeles Intl"
+      savename: "gcafs_verify_meteogram_lax.png"
+  meteogram_boston:
+    input: "pair_met_multi"
+    type: "meteogram"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      station: "USW00014739"
+      title: "T2m at Boston Logan"
+      savename: "gcafs_verify_meteogram_boston.png"
+  meteogram_heathrow:
+    input: "pair_met_multi"
+    type: "meteogram"
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      station: "UKI0000EGLL"
+      title: "T2m at London Heathrow"
+      savename: "gcafs_verify_meteogram_heathrow.png"
 
 execution:
   orchestrator: dask

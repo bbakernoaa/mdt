@@ -37,7 +37,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 #: Plot types routed to this module instead of the generic monet-plots dispatch.
-VERIFICATION_PLOT_TYPES = frozenset({"scorecard", "ridgeline", "radar", "performance", "statsmap", "metviewer"})
+VERIFICATION_PLOT_TYPES = frozenset({"scorecard", "ridgeline", "radar", "performance", "statsmap", "metviewer", "soccer", "temporal_scorecard", "spatial_comparison"})
 
 #: Default metric for a scorecard when the config does not name one.
 DEFAULT_SCORECARD_METRIC = "rmse"
@@ -309,6 +309,13 @@ def paired_frame(
     if isinstance(model_dim, str) and model_dim in data.dims:
         labels = _align_label(data[model_dim], grid)
         columns["model"] = np.asarray(labels.values).ravel()
+
+    # Valid time travels with every sample: time-resolved figures (fingerprint,
+    # temporal scorecard, diurnal error) group by it, and it must share the
+    # canonical ravel order of the value columns.
+    if "time" in data.coords:
+        times = _align_label(data["time"], grid)
+        columns["time"] = np.asarray(times.values).ravel()
 
     frame = pd.DataFrame(columns)
     frame["error"] = frame["mod"] - frame["obs"]
@@ -1077,6 +1084,186 @@ def plot_scorecard(name: str, named_results: Mapping[str, Any], kwargs: Dict[str
     return savename
 
 
+def plot_soccer(name: str, named_results: Mapping[str, Any], kwargs: Dict[str, Any]) -> Any:
+    """Soccer (goal) diagram from uncertainty results: bias vs centered error.
+
+    The EVS/EMC evaluation staple: each point is one (model, variable, region)
+    score pair plotted as normalized bias against centered RMSE, inside goal
+    and criteria boxes. Consumes the same ``unc_*`` rows as the METviewer
+    scorecards — ``mb`` supplies the bias axis, ``crmse`` the error axis — so
+    the diagram and the significance table can never disagree.
+    """
+    from monet_plots.plots.soccer import SoccerPlot
+
+    kwargs = dict(kwargs)
+    labels = kwargs.pop("labels", None) or {}
+    savename = _savename(kwargs, name)
+    models = kwargs.pop("models", None)
+    regions = kwargs.pop("regions", None)
+    bias_metric = str(kwargs.pop("bias_metric", "mb"))
+    error_metric = str(kwargs.pop("error_metric", "crmse"))
+
+    if isinstance(named_results, Mapping) and "rows" in named_results:
+        named_results = {name: named_results}
+    frame = build_uncertainty_table(named_results, labels)
+    if frame.empty:
+        raise ValueError(f"Soccer plot '{name}': no uncertainty cells were available.")
+    if models is not None:
+        wanted = [str(m) for m in ([models] if isinstance(models, str) else list(models))]
+        frame = frame[frame["model"].astype(str).isin(wanted)]
+    if regions is not None and "region" in frame:
+        wanted = [str(r) for r in ([regions] if isinstance(regions, str) else list(regions))]
+        frame = frame[frame["region"].astype(str).isin(wanted)]
+
+    keys = [key for key in ("variable", "region") if key in frame]
+    # Each model's OWN scores (not the pair difference): the bootstrap records
+    # forecast_score for the compared model and control_score for the reference,
+    # so both models appear as points, as in the EVS goal diagrams.
+    if {"forecast_score", "control_score"} <= set(frame.columns) and "reference" in frame:
+        parts = []
+        for who, score_col in (("model", "forecast_score"), ("reference", "control_score")):
+            part = frame.pivot_table(index=[who, *keys], columns="metric", values=score_col, aggfunc="first")
+            part = part.reset_index().rename(columns={who: "model"})
+            parts.append(part)
+        wide = pd.concat(parts, ignore_index=True).drop_duplicates(subset=["model", *keys])
+        wide = wide.set_index(["model", *keys])
+    else:
+        wide = frame.pivot_table(index=["model", *keys], columns="metric", values="value", aggfunc="first")
+    missing = [metric for metric in (bias_metric, error_metric) if metric not in wide.columns]
+    if missing:
+        raise ValueError(
+            f"Soccer plot '{name}': metrics {missing} not in the uncertainty results; "
+            f"available: {sorted(map(str, wide.columns))}. Add them to the task's metrics list."
+        )
+    points = pd.DataFrame(
+        {
+            "bias": wide[bias_metric].astype(float),
+            "error": wide[error_metric].astype(float),
+        }
+    ).dropna()
+    if points.empty:
+        raise ValueError(f"Soccer plot '{name}': no cell carries both {bias_metric} and {error_metric}.")
+    points["label"] = [" / ".join(str(part) for part in index) for index in points.index]
+    points = points.reset_index(drop=True)
+
+    plot = SoccerPlot(
+        points,
+        bias_col="bias",
+        error_col="error",
+        label_col="label",
+        goal=kwargs.get("goal"),
+        criteria=kwargs.get("criteria"),
+        **{k: v for k, v in kwargs.items() if k in ("figsize", "style", "dpi")},
+    )
+    plot.plot()
+    plot.ax.set_xlabel(f"{bias_metric.upper()} (model − obs)")
+    plot.ax.set_ylabel(f"{error_metric.upper()} (centered)")
+    if kwargs.get("title"):
+        plot.ax.set_title(kwargs["title"])
+    plot.save(savename)
+    plot.close()
+    logger.info("Saved soccer plot '%s' to %s", name, savename)
+    return savename
+
+
+def plot_temporal_scorecard(name: str, data: Any, kwargs: Dict[str, Any]) -> Any:
+    """Scorecard over VALID TIME from paired data: one metric, rows = regions.
+
+    The EVS time-series scorecard: each column is a day (or other period), each
+    row a region (or variable), and the cell the chosen statistic for that
+    period. Binning/aggregation is monet-stats/monet-plots territory; MDT only
+    selects the samples and hands over the long frame.
+    """
+    from monet_plots.plots.temporal_scorecard import TemporalScorecardPlot
+
+    kwargs = dict(kwargs)
+    savename = _savename(kwargs, name)
+    obs = kwargs.pop("obs_var", kwargs.pop("var1", "obs"))
+    mod = kwargs.pop("mod_var", kwargs.pop("var2", "mod"))
+    metric = str(kwargs.pop("value", kwargs.pop("metric", "rmse"))).lower()
+    freq = str(kwargs.pop("freq", "D"))
+    y_col = str(kwargs.pop("y", "region"))
+
+    frame = paired_frame(data, str(obs), str(mod), kwargs.pop("region_var", None) or y_col)
+    if "time" not in frame:
+        raise ValueError(f"Temporal scorecard '{name}': paired data carries no valid-time coordinate.")
+    frame["time"] = pd.to_datetime(frame["time"]).dt.floor(freq)
+
+    from monet_stats import error_metrics
+
+    func = {"rmse": error_metrics.RMSE, "mae": error_metrics.MAE, "mb": error_metrics.MB, "bias": error_metrics.MB}.get(metric)
+    if func is None:
+        raise ValueError(f"Temporal scorecard '{name}': metric '{metric}' not supported; choose rmse/mae/mb.")
+    rows = []
+    for (period, group_key), subset in frame.groupby(["time", y_col], sort=True):
+        value = float(func(subset["obs"].to_numpy(), subset["mod"].to_numpy()))
+        rows.append({"time": period, y_col: str(group_key), "value": value})
+    table = pd.DataFrame(rows)
+    if table.empty:
+        raise ValueError(f"Temporal scorecard '{name}': no samples to aggregate.")
+
+    plot = TemporalScorecardPlot(**{k: v for k, v in kwargs.items() if k in ("figsize", "style", "dpi")})
+    plot.plot(
+        table,
+        time_col="time",
+        y_col=y_col,
+        val_col="value",
+        frequency=freq,
+        cmap=kwargs.get("cmap", "YlOrRd"),
+        title=kwargs.get("title") or f"{name}: {metric.upper()} by valid time",
+        units=kwargs.get("units"),
+    )
+    plot.save(savename)
+    plot.close()
+    logger.info("Saved temporal scorecard '%s' to %s", name, savename)
+    return savename
+
+
+def plot_spatial_comparison(name: str, data: Any, kwargs: Dict[str, Any]) -> Any:
+    """Side-by-side model | observation | difference maps for one valid time.
+
+    The EVS/EMC case-study panel: a synoptic look at where the model field
+    departs from the gridded reference. Consumes a GRIDDED pairing (both sides
+    on one grid); ``time`` selects the valid time (default: the middle one).
+    """
+    from monet_plots.plots.spatial_comparison import SpatialComparisonPlot
+
+    import xarray as xr
+
+    kwargs = dict(kwargs)
+    savename = _savename(kwargs, name)
+    obs = kwargs.pop("obs_var", kwargs.pop("var1", None))
+    mod = kwargs.pop("mod_var", kwargs.pop("var2", None))
+    when = kwargs.pop("time", None)
+    if not obs or not mod:
+        raise ValueError(f"Spatial comparison '{name}' needs obs_var/mod_var.")
+    if not isinstance(data, xr.Dataset) or "time" not in data.dims:
+        raise ValueError(f"Spatial comparison '{name}' needs a gridded pairing with a time dimension.")
+    from mdt.utils import resolve_model_role
+
+    mod = resolve_model_role(data, str(mod))
+    if when is None:
+        snapshot = data.isel(time=data.sizes["time"] // 2)
+    else:
+        snapshot = data.sel(time=when, method="nearest")
+    obs_da = snapshot[str(obs)]
+    mod_da = snapshot[mod]
+    plot = SpatialComparisonPlot(
+        obs_da,
+        mod_da,
+        **{k: v for k, v in kwargs.items() if k in ("kind", "x", "y", "size", "aspect", "style", "projection")},
+    )
+    plot.plot(
+        **{k: v for k, v in kwargs.items() if k in ("cmap", "vmin", "vmax", "bias_limit", "bias_norm", "norm")},
+    )
+    if kwargs.get("title"):
+        plot.fig.suptitle(kwargs["title"])
+    plot.save(savename)
+    plot.close()
+    logger.info("Saved spatial comparison '%s' to %s", name, savename)
+    return savename
+
+
 def plot_metviewer_scorecard(name: str, named_results: Mapping[str, Any], kwargs: Dict[str, Any]) -> Any:
     """METviewer-style scorecard: a bordered table of paired score DIFFERENCES.
 
@@ -1252,6 +1439,9 @@ _BUILDERS = {
     "scorecard": plot_scorecard,
     "statsmap": plot_statsmap,
     "metviewer": plot_metviewer_scorecard,
+    "soccer": plot_soccer,
+    "temporalscorecard": plot_temporal_scorecard,
+    "spatialcomparison": plot_spatial_comparison,
 }
 
 #: Alternative spellings accepted by ``generate_verification_plot``. Kept out of

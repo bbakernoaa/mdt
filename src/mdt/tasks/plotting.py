@@ -106,7 +106,11 @@ def _get_var_pair(plot_kwargs: Dict[str, Any]) -> tuple[Any, Any]:
 _OVERLAY_PLOT_TYPES = frozenset({"scatter", "timeseriesstat", "timeseriesstats", "taylor"})
 # Single-map plot types: overlaying several models on one map is inappropriate,
 # so multi-model inputs are rendered as a facet grid (one panel per model).
-_FACET_PLOT_TYPES = frozenset({"spatial_bias_scatter", "spatial", "spatial_contour"})
+_MAP_FACET_TYPES = frozenset({"spatial_bias_scatter", "spatial", "spatial_contour"})
+# Frame-native plots with a single obs/mod pair: one panel per model.
+_FACET_PLOT_TYPES = _MAP_FACET_TYPES | frozenset({"conditional_quantile", "conditionalquantile", "quantile", "conditional_bias", "conditionalbias"})
+# Plot families whose renderers consume tidy long frames (one row per sample).
+_FRAME_PLOT_TYPES = frozenset({"fingerprint", "meteogram", "kde"})
 
 
 def _pivot_model_columns(data: xr.Dataset, model_dim: str, kwargs: Dict[str, Any]) -> tuple[xr.Dataset, Dict[str, Any]] | None:
@@ -118,8 +122,8 @@ def _pivot_model_columns(data: xr.Dataset, model_dim: str, kwargs: Dict[str, Any
     declare a single observation/model variable pair, leaving the caller to
     fall back to per-model plots.
     """
-    obs_key = next((k for k in ("var1", "col1", "x") if kwargs.get(k)), None)
-    mod_key = next((k for k in ("var2", "col2", "y") if kwargs.get(k)), None)
+    obs_key = next((k for k in ("var1", "col1", "obs_col", "x") if kwargs.get(k)), None)
+    mod_key = next((k for k in ("var2", "col2", "mod_col", "y") if kwargs.get(k)), None)
     if obs_key is None or mod_key is None:
         return None
     obs_var, mod_var = kwargs[obs_key], kwargs[mod_key]
@@ -191,7 +195,7 @@ def _generate_facet_plot(
 
     fig = plt.figure(figsize=figsize)
     subplot_kw: Dict[str, Any] = {}
-    if plot_type.lower() in _FACET_PLOT_TYPES:
+    if plot_type.lower() in _MAP_FACET_TYPES:
         import cartopy.crs as ccrs
 
         subplot_kw["projection"] = ccrs.PlateCarree()
@@ -224,6 +228,16 @@ def _promote_constructor_kwargs(
 
     if plot_type.lower() == "spatial":
         for key in ("vmin", "vmax", "cmap"):
+            if key in constructor_kwargs and key not in plot_kwargs:
+                plot_kwargs[key] = constructor_kwargs.pop(key)
+    # Conditional-bias bins belong to plot(), not the constructor. KDE consumes
+    # a tidy frame whose columns are selected at plot() time.
+    if plot_type.lower() in {"conditional_bias", "conditionalbias"}:
+        for key in ("bins", "n_bins"):
+            if key in constructor_kwargs:
+                plot_kwargs.setdefault("n_bins", constructor_kwargs.pop(key))
+    if plot_type.lower() == "kde":
+        for key in ("var1", "x", "hue"):
             if key in constructor_kwargs and key not in plot_kwargs:
                 plot_kwargs[key] = constructor_kwargs.pop(key)
     return constructor_kwargs, plot_kwargs
@@ -407,7 +421,7 @@ def generate_plot(
     # and per-region logic below.
     from mdt.tasks.verification_plots import VERIFICATION_PLOT_TYPES, generate_verification_plot
 
-    if plot_type.lower() in VERIFICATION_PLOT_TYPES:
+    if plot_type.lower().replace("_", "").replace("-", "") in {t.replace("_", "") for t in VERIFICATION_PLOT_TYPES}:
         return generate_verification_plot(name, plot_type, input_data, kwargs, named_inputs=named_inputs)
 
     # Separation of concerns: region definitions live in MONET. Resolve them
@@ -424,6 +438,24 @@ def generate_plot(
 
     def dispatch(data: Any, plot_kwargs: Dict[str, Any]) -> Any:
         """Draw one plot for the given (already region-filtered) data."""
+        kind = plot_type.lower()
+        # Frame-native families: build the tidy table the renderer consumes
+        # BEFORE the model-dimension dispatch (the frame carries the model as a
+        # column, so pivoting/faceting by a model dim would be wrong).
+        if isinstance(data, xr.Dataset) and kind in _FRAME_PLOT_TYPES:
+            plot_kwargs = dict(plot_kwargs)
+            if kind == "fingerprint":
+                frame, plot_kwargs = _error_frame(data, plot_kwargs)
+                plot_kwargs.setdefault("val_col", "error")
+                return _generate_single_plot(name, plot_type, frame, plot_kwargs, track)
+            if kind == "kde":
+                frame, plot_kwargs = _distribution_frame(data, plot_kwargs)
+                return _generate_single_plot(name, plot_type, frame, plot_kwargs, track)
+            if kind == "meteogram":
+                frame, plot_kwargs = _meteogram_frame(data, plot_kwargs)
+                # Meteogram's constructor is keyword-only (no positional data).
+                plot_kwargs["data"] = frame
+                return _generate_single_plot(name, plot_type, None, plot_kwargs, track)
         model_dim = plot_kwargs.pop(
             "model_dim",
             data.attrs.get("mdt_model_dim", "model") if isinstance(data, xr.Dataset) else "model",
@@ -471,6 +503,98 @@ def generate_plot(
             region_results.append(dispatch(filtered, {**kwargs, "savename": region_savename}))
         return region_results
     return dispatch(input_data, kwargs)
+
+
+def _error_frame(data: xr.Dataset, kwargs: Dict[str, Any]) -> tuple[pd.DataFrame, Dict[str, Any]]:
+    """Tidy per-sample error frame for fingerprint/diurnal-style figures.
+
+    One row per (time, station) sample with the model-minus-observation error,
+    the valid time, and any requested grouping labels (region, siteid, lead).
+    Multi-model data keeps a ``model`` column so a renderer can hue/facet by it.
+    """
+    from mdt.tasks.verification_plots import paired_frame
+
+    obs = kwargs.pop("var1", None) or kwargs.pop("obs_var", None) or kwargs.pop("obs_col", None)
+    mod = kwargs.pop("var2", None) or kwargs.pop("mod_var", None) or kwargs.pop("mod_col", None)
+    if not obs or not mod:
+        raise ValueError("Error-frame plots need var1/var2 (observation/model variable names).")
+    frame = paired_frame(data, str(obs), str(mod), kwargs.pop("region_var", None))
+    for label in ("siteid", "lead_day"):
+        if label in data.coords or label in data.data_vars:
+            values = np.asarray(data[label].values).ravel()
+            if values.size == len(frame):
+                frame[label] = values
+    return frame, kwargs
+
+
+def _distribution_frame(data: xr.Dataset, kwargs: Dict[str, Any]) -> tuple[pd.DataFrame, Dict[str, Any]]:
+    """Long frame with one ``value`` column and a ``source`` label per series.
+
+    KDE-style comparisons want observations and every model as *categories* of
+    one value column, not as separate wide columns: the renderer hues by
+    ``source``. Rows are samples; the paired NaN mask keeps series aligned.
+    """
+    from mdt.tasks.verification_plots import paired_frame
+
+    obs = kwargs.pop("var1", None) or kwargs.pop("obs_var", None)
+    mod = kwargs.pop("var2", None) or kwargs.pop("mod_var", None)
+    if not obs or not mod:
+        raise ValueError("Distribution plots need var1/var2 (observation/model variable names).")
+    frame = paired_frame(data, str(obs), str(mod), kwargs.pop("region_var", None))
+    parts = [pd.DataFrame({"value": frame["obs"].to_numpy(), "source": kwargs.pop("obs_label", "obs")})]
+    if "model" in frame:
+        for model, group in frame.groupby("model", sort=False):
+            parts.append(pd.DataFrame({"value": group["mod"].to_numpy(), "source": str(model)}))
+    else:
+        parts.append(pd.DataFrame({"value": frame["mod"].to_numpy(), "source": kwargs.pop("mod_label", "model")}))
+    long = pd.concat(parts, ignore_index=True)
+    long = long[np.isfinite(long["value"].to_numpy())]
+    kwargs.pop("hue", None)
+    kwargs["x"] = "value"
+    kwargs["hue"] = "source"
+    return long, kwargs
+
+
+def _meteogram_frame(data: xr.Dataset, kwargs: Dict[str, Any]) -> tuple[pd.DataFrame, Dict[str, Any]]:
+    """Station-selected wide frame indexed by valid time for a meteogram.
+
+    ``station`` picks one siteid; observation and each model become labelled
+    columns so the panel shows the obs trace against both forecasts.
+    """
+    from mdt.utils import resolve_model_role
+
+    station = kwargs.pop("station", None) or kwargs.pop("siteid", None)
+    obs = kwargs.pop("var1", None) or kwargs.pop("obs_var", None)
+    mod = kwargs.pop("var2", None) or kwargs.pop("mod_var", None)
+    if not obs or not mod:
+        raise ValueError("Meteogram needs var1/var2 (observation/model variable names).")
+    if station is not None and "siteid" in data.coords:
+        sites = np.asarray(data["siteid"].values)
+        keep = sites == str(station)
+        if not keep.any():
+            raise ValueError(f"Meteogram station '{station}' not in paired data.")
+        dim = data["siteid"].dims[0]
+        data = data.isel({dim: np.flatnonzero(keep)})
+    model_var = resolve_model_role(data, str(mod))
+    obs_series = data[str(obs)]
+    if obs_series.ndim > 1:
+        obs_series = obs_series.mean(dim=[d for d in obs_series.dims if d != "time"])
+    frame = pd.DataFrame({kwargs.pop("obs_label", "obs"): np.asarray(obs_series.values)}, index=pd.DatetimeIndex(data["time"].values))
+    model_dim = data.attrs.get("mdt_model_dim", "model")
+    if model_dim in data[model_var].dims:
+        for model in data[model_dim].values.tolist():
+            series = data[model_var].sel({model_dim: model})
+            if series.ndim > 1:
+                series = series.mean(dim=[d for d in series.dims if d != "time"])
+            frame[str(model)] = np.asarray(series.values)
+    else:
+        series = data[model_var]
+        if series.ndim > 1:
+            series = series.mean(dim=[d for d in series.dims if d != "time"])
+        frame[kwargs.pop("mod_label", "model")] = np.asarray(series.values)
+    frame.index.name = "time"
+    kwargs["var1"] = list(frame.columns)
+    return frame, kwargs
 
 
 def _canonical_spatial_names(data: Union[xr.Dataset, xr.DataArray]) -> tuple[str | None, str | None]:
@@ -612,6 +736,8 @@ def _find_plot_class(plot_type: str) -> Any:
         # generic scan can rely on, so name it explicitly.
         "taylor": "TaylorDiagramPlot",
         "temporal_scorecard": "TemporalScorecardPlot",
+        "conditional_quantile": "ConditionalQuantilePlot",
+        "quantile": "ConditionalQuantilePlot",
     }
     priority_target = priority_map.get(plot_type.lower())
 
@@ -685,6 +811,34 @@ def _generate_static_plot(
             raise ValueError(f"Discovered plot type '{plot_type}' is not a valid callable class.")
 
         data = input_data
+
+        # Obs/model role resolution BEFORE any variable lookup. Pairing renames
+        # the model side to `<name>_model`; a config naming the same quantity on
+        # both sides (var1 == var2) would otherwise read the observation twice.
+        # Facet panels arrive already sliced (no model dim) — the suffixed field
+        # is still the model side there.
+        import xarray as xr
+
+        # Statistics-style aliases are one vocabulary across MDT tasks: accept
+        # obs_var/mod_var anywhere var1/var2 are expected.
+        if "obs_var" in kwargs and "var1" not in kwargs and "col1" not in kwargs:
+            kwargs = {**kwargs, "var1": kwargs.pop("obs_var")}
+        if "mod_var" in kwargs and "var2" not in kwargs and "col2" not in kwargs:
+            kwargs = {**kwargs, "var2": kwargs.pop("mod_var")}
+
+        if isinstance(data, xr.Dataset):
+            from mdt.utils import resolve_model_role
+
+            model_dim = data.attrs.get("mdt_model_dim", "model")
+            for obs_key, mod_key in (("var1", "var2"), ("col1", "col2"), ("obs_col", "mod_col")):
+                obs_name, mod_name = kwargs.get(obs_key), kwargs.get(mod_key)
+                if isinstance(obs_name, str) and isinstance(mod_name, str):
+                    resolved = resolve_model_role(data, mod_name, model_dim)
+                    if resolved != mod_name:
+                        kwargs = {**kwargs, mod_key: resolved}
+            # The aliases are consumed here; they must never reach a matplotlib
+            # artist (Line2D.set rejects unknown keywords).
+            kwargs = {k: v for k, v in kwargs.items() if k not in ("obs_var", "mod_var")}
 
         # Handle multi-column overlay: 'columns' plots multiple lines on one axis
         # Supports both list format: ["t2m", "TMP_2maboveground"]
@@ -893,6 +1047,7 @@ def _generate_static_plot(
         # ScatterPlot: x, y, c, colorbar, title
         # SpatialBiasScatterPlot: col1, col2, vmin, vmax, ncolors, fact, cmap
         constructor_keys = {
+            "data",
             "x",
             "y",
             "plotargs",
@@ -941,6 +1096,18 @@ def _generate_static_plot(
             "second_dim",
             "fig",
             "ax",
+            # Conditional-distribution and fingerprint constructors.
+            "bins",
+            "n_bins",
+            "quantiles",
+            "x_scale",
+            "y_scale",
+            "val_col",
+            "y_col",
+            "reference_label",
+            "hue",
+            "figsize",
+            "dpi",
             # Spatial coordinate disambiguation when paired data carries both
             # lat/lon and latitude/longitude aliases (monet-plots geo.identify_coords).
             "lon_coord",
@@ -996,7 +1163,12 @@ def _generate_static_plot(
                 joint = np.isfinite(data[c1]) & np.isfinite(data[c2])
                 data = data.assign({c1: data[c1].where(joint), c2: data[c2].where(joint)})
 
-        plot_obj = plot_class(data, **constructor_kwargs)
+        # A caller may hand the data through kwargs instead (keyword-only
+        # constructors such as Meteogram); do not also pass a positional None.
+        if data is None and "data" in constructor_kwargs:
+            plot_obj = plot_class(**constructor_kwargs)
+        else:
+            plot_obj = plot_class(data, **constructor_kwargs)
 
         if hasattr(plot_obj, "plot"):
             plot_obj.plot(**plot_kwargs)
@@ -1011,7 +1183,11 @@ def _generate_static_plot(
                 title_main,
                 requested_global_stat,
             )
-            plot_obj.ax.set_title(built_title)
+            if isinstance(plot_obj.ax, (list, tuple)):
+                # Multi-panel figures (meteogram): title the figure, not a panel.
+                plot_obj.fig.suptitle(built_title)
+            else:
+                plot_obj.ax.set_title(built_title)
 
         # savename=None marks a facet panel drawn on a shared figure: the
         # facet caller saves and closes the figure once all panels are drawn.
