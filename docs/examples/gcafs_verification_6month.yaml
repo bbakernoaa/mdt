@@ -71,49 +71,68 @@ data:
     type: "gefs"
     kwargs:
       files:
-        # --- May 2026 ---
+        # --- 2026-05 ---
         - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f012.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f018.grib2
-        # --- June 2026 ---
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
+        # --- 2026-06 ---
         - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f012.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f018.grib2
-        # --- July 2026 ---
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
+        # --- 2026-07 ---
         - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f012.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f018.grib2
-        # --- August 2026 ---
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
+        # --- 2026-08 ---
         - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f012.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f018.grib2
-        # --- September 2026 ---
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
+        # --- 2026-09 ---
         - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f012.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f018.grib2
-        # --- October 2026 ---
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
+        # --- 2026-10 ---
         - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f012.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f018.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
       filters:
         shortName: ["TMP", "DPT", "UGRD", "VGRD", "PRES", "RH"]
         # 105 = 2 m above ground, 103 = 10 m above ground, 1 = surface.
         typeOfFirstFixedSurface: [103, 105, 1]
       sel:
-        lead_time: [0, 6, 12, 18]
-    zarr_store:
-      enabled: true
-      backend: "icechunk"
-      icechunk_url: "./zarr_stores/gcafs_verify_met_icechunk"
-      max_scan_attempts: 5
-      network_timeout: 900.0
-      max_concurrent_requests: 8
+        lead_time: [0, 24, 48, 72, 96, 120]
+      # Feature 003 needs a real forecast axis on BOTH models. GRIB messages
+      # expose the forecast roles as `leadTime` / `refDate` (grib2io's spellings,
+      # with no CF standard_name), so the roles are declared here rather than
+      # inferred. Without this the paired data has a valid-time axis only and
+      # lead-day statistics are refused as degenerate (FR-012).
+      time_axis:
+        lead_time: leadTime
+        forecast_reference_time: refDate
+    # NO `zarr_store` on purpose. An Icechunk store here is a set of virtual
+    # references written straight from the GRIB scan, which drops the per-file
+    # `leadTime`/`refDate` coordinates and keeps pre-harmonization shortNames
+    # (TMP instead of temperature) on disk. A plain prepared Zarr is written
+    # from the harmonized, time-normalized dataset, so the compute stage reads
+    # the same names and the same forecast axis as the remote model.
 
   # ---------------------------------------------------------------------
   # GCAFS PM2.5 (LOCAL, master stream — no .idx, scanned directly).
@@ -243,11 +262,16 @@ data:
         - "2026-10-01"
         - "2026-10-16"
         - "2026-10-31"
-      lead_time: [0, 6, 12, 18]
+      lead_time: [0, 24, 48, 72, 96, 120]
       source: aws
       filters:
         shortName: ["TMP", "DPT", "UGRD", "VGRD", "PRES", "RH"]
         typeOfFirstFixedSurface: [103, 105, 1]
+      # Same forecast-role declaration as gcafs_met, so both models present an
+      # identical `lead_time` axis to the pairing stage.
+      time_axis:
+        lead_time: leadTime
+        forecast_reference_time: refDate
     zarr_store:
       enabled: true
       backend: "icechunk"
@@ -278,6 +302,11 @@ data:
         - "2026-10-16"
       lead_time: [0, 6]
       source: aws
+      # Surface level only: PM2.5 lives there, and grib2io's native path cannot
+      # open messages spanning several fixed-surface types in one pass (the chem
+      # file also carries entire-atmosphere AOD columns).
+      filters:
+        typeOfFirstFixedSurface: 1
     zarr_store:
       enabled: true
       backend: "icechunk"
@@ -356,7 +385,9 @@ pairing:
     sources: ["gcafs_met", "gefs_ctrl"]
     target: "ghcnh_obs"
     method: "bilinear"
-    mask: ipcc_ar6
+    # Both region sets attached ONCE at the pairing boundary; downstream
+    # tasks never re-rasterize a mask over the full grid.
+    mask: [giorgi, glb_zonal]
     kwargs:
       time_tolerance: "3h"
 
@@ -371,14 +402,14 @@ pairing:
     source: "gcafs_met"
     target: "era5_obs"
     method: "bilinear"
-    mask: ipcc_ar6
+    mask: giorgi
     kwargs:
       time_tolerance: "3h"
 
 statistics:
   temp_stats:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: all
     metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
     kwargs:
@@ -387,7 +418,7 @@ statistics:
       savename: "gcafs_verify_temp_{region}.md"
   dewpoint_stats:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: all
     metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
     kwargs:
@@ -396,7 +427,7 @@ statistics:
       savename: "gcafs_verify_dewpoint_{region}.md"
   wind_stats:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: all
     metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
     kwargs:
@@ -405,7 +436,7 @@ statistics:
       savename: "gcafs_verify_wind_{region}.md"
   pressure_stats:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: all
     metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
     kwargs:
@@ -414,7 +445,7 @@ statistics:
       savename: "gcafs_verify_pressure_{region}.md"
   humidity_stats:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: all
     metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
     kwargs:
@@ -423,7 +454,7 @@ statistics:
       savename: "gcafs_verify_humidity_{region}.md"
   pm25_stats:
     input: "pair_aer_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: all
     metrics: ["rmse", "mb", "mae", "r2", "fac2"]
     kwargs:
@@ -431,9 +462,101 @@ statistics:
       mod_var: "tot_pm25_param193"
       savename: "gcafs_verify_pm25_{region}.md"
 
+  # ---- Pairwise significance (drives the METviewer scorecards) ---------
+  # One task per variable: a paired difference is defined for one quantity at a
+  # time. `compare` names the baseline model; `uncertainty` tunes the resampling.
+  # max_samples caps the work per cell, which keeps a 6-month run affordable
+  # (a full season of stations per region is far more than the interval needs).
+  unc_temp:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 12, confidence_level: 0.95, seed: 42, max_samples: 4000}
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      label: "T2m (K)"
+  unc_dewpoint:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 12, confidence_level: 0.95, seed: 42, max_samples: 4000}
+    kwargs:
+      obs_var: "dew_point_temperature"
+      mod_var: "dew_point_temperature"
+      label: "Td2m (K)"
+  unc_wind:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 12, confidence_level: 0.95, seed: 42, max_samples: 4000}
+    kwargs:
+      obs_var: "wind_speed"
+      mod_var: "WSPD_10maboveground"
+      label: "WSPD (m/s)"
+  unc_pressure:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 12, confidence_level: 0.95, seed: 42, max_samples: 4000}
+    kwargs:
+      obs_var: "station_level_pressure"
+      mod_var: "pressure"
+      label: "Psta (Pa)"
+  unc_humidity:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 12, confidence_level: 0.95, seed: 42, max_samples: 4000}
+    kwargs:
+      obs_var: "relative_humidity"
+      mod_var: "relative_humidity"
+      label: "RH (%)"
+  unc_temp_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse"]
+    uncertainty: {n_boot: 2000, block_size: 12, confidence_level: 0.95, seed: 42, max_samples: 2000}
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      label: "T2m (K)"
+  unc_wind_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse"]
+    uncertainty: {n_boot: 2000, block_size: 12, confidence_level: 0.95, seed: 42, max_samples: 2000}
+    kwargs:
+      obs_var: "wind_speed"
+      mod_var: "WSPD_10maboveground"
+      label: "WSPD (m/s)"
+
   era5_temp_field:
     input: "pair_era5_grid"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: ["WNA", "ENA", "MED", "EAS", "WAF", "SAS"]
     metrics: ["rmse", "mb"]
     kwargs:
@@ -443,7 +566,7 @@ statistics:
       savename: "gcafs_verify_era5_temp_{region}.md"
   era5_wind_field:
     input: "pair_era5_grid"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: ["WNA", "ENA", "MED", "EAS", "WAF", "SAS"]
     metrics: ["rmse", "mb"]
     kwargs:
@@ -452,50 +575,135 @@ statistics:
       dim: ["time"]
       savename: "gcafs_verify_era5_wind_{region}.md"
 
-plots:
-  scorecard_rmse:
-    input: [temp_stats, dewpoint_stats, wind_stats, pressure_stats, humidity_stats]
-    type: "scorecard"
+  # ---- Feature 003: region x forecast-day statistics -------------------
+  # Same definitions as the short config so a pass there validates this file.
+  # NOTE: this six-month config still samples 12z only at leads 0/6/12/18, i.e.
+  # every sample is Day 0, so the lead axis is degenerate here by construction
+  # and the lead scorecard below is expected to report that instead of drawing a
+  # one-column figure. Densifying to both cycles x daily leads is ~2,196 GRIB
+  # files versus 732 — an operational decision, deliberately not made silently.
+  temp_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    metrics: ["rmse", "mb", "r2", "ioa_m"]
     kwargs:
-      value: "rmse"
-      x: "variable"
-      y: "region"
-      cmap: "YlOrRd"
-      lower_is_better: true
+      obs_var: "temperature"
+      mod_var: "temperature"
+      savename: "gcafs_verify_lead_temp.md"
+  wind_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    metrics: ["rmse", "mb", "r2", "ioa_m"]
+    kwargs:
+      obs_var: "wind_speed"
+      mod_var: "WSPD_10maboveground"
+      savename: "gcafs_verify_lead_wind.md"
+
+plots:
+  # ---- METviewer scorecards -------------------------------------------------
+  # These consume the paired-bootstrap uncertainty tasks (`unc_*` above), not the
+  # plain per-region scores: METviewer colours a cell by whether the model's score
+  # differs SIGNIFICANTLY from the reference, so an interval is required.
+  lead_scorecard:
+    input: [unc_temp_by_lead, unc_wind_by_lead]
+    type: "metviewer"
+    kwargs:
+      col_groups: ["region"]
+      x: "lead_day"
+      row_groups: ["metric"]
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
       labels:
-        temp_stats: "T2m (K)"
-        dewpoint_stats: "Td2m (K)"
-        wind_stats: "WSPD (m/s)"
-        pressure_stats: "Psta (Pa)"
-        humidity_stats: "RH (%)"
-      title: "GCAFS vs GEFS control: RMSE by AR6 region"
+        unc_temp_by_lead: "T2m (K)"
+        unc_wind_by_lead: "WSPD (m/s)"
+      title: "GCAFS vs GEFS control by region and forecast day"
+      savename: "gcafs_verify_lead_scorecard.png"
+
+  scorecard_rmse:
+    input: [unc_temp, unc_dewpoint, unc_wind, unc_pressure, unc_humidity]
+    type: "metviewer"
+    kwargs:
+      metrics: ["rmse"]
+      x: "region"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
+      labels:
+        unc_temp: "T2m (K)"
+        unc_dewpoint: "Td2m (K)"
+        unc_wind: "WSPD (m/s)"
+        unc_pressure: "Psta (Pa)"
+        unc_humidity: "RH (%)"
+      title: "GCAFS vs GEFS control: RMSE by region"
       savename: "gcafs_verify_scorecard_rmse.png"
   scorecard_bias:
-    input: [temp_stats, dewpoint_stats, wind_stats, pressure_stats, humidity_stats]
-    type: "scorecard"
+    input: [unc_temp, unc_dewpoint, unc_wind, unc_pressure, unc_humidity]
+    type: "metviewer"
     kwargs:
-      value: "mb"
-      x: "variable"
-      y: "region"
-      cmap: "RdBu_r"
-      center: 0.0
+      metrics: ["mb"]
+      x: "region"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
       labels:
-        temp_stats: "T2m (K)"
-        dewpoint_stats: "Td2m (K)"
-        wind_stats: "WSPD (m/s)"
-        pressure_stats: "Psta (Pa)"
-        humidity_stats: "RH (%)"
-      title: "GCAFS vs GEFS control: bias by AR6 region (model - obs)"
+        unc_temp: "T2m (K)"
+        unc_dewpoint: "Td2m (K)"
+        unc_wind: "WSPD (m/s)"
+        unc_pressure: "Psta (Pa)"
+        unc_humidity: "RH (%)"
+      title: "GCAFS vs GEFS control: bias by region"
       savename: "gcafs_verify_scorecard_bias.png"
   scorecard_temp_metrics:
-    input: "temp_stats"
-    type: "scorecard"
+    input: "unc_temp"
+    type: "metviewer"
     kwargs:
       x: "metric"
       y: "region"
-      cmap: "YlOrRd"
-      title: "GCAFS vs GEFS control: 2 m temperature, region x metric"
+      confidence_level: 0.95
+      title: "GCAFS vs GEFS control: 2 m temperature, region x statistic"
       savename: "gcafs_verify_scorecard_temp_metrics.png"
+
+  # ---- Head-to-head: is one model better than the other? ----------------
+  # `compare` (on the uncertainty tasks) names the REFERENCE model; each cell
+  # shows whether the other model differs significantly from it.
+  head_to_head_rmse:
+    input: [unc_temp, unc_dewpoint, unc_wind, unc_pressure, unc_humidity]
+    type: "metviewer"
+    kwargs:
+      metrics: ["rmse", "mae", "mb"]
+      x: "region"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
+      labels:
+        unc_temp: "T2m (K)"
+        unc_dewpoint: "Td2m (K)"
+        unc_wind: "WSPD (m/s)"
+        unc_pressure: "Psta (Pa)"
+        unc_humidity: "RH (%)"
+      title: "Head-to-head vs GEFS control"
+      savename: "gcafs_verify_head_to_head.png"
+
+  head_to_head_by_lead:
+    input: [unc_temp_by_lead, unc_wind_by_lead]
+    type: "metviewer"
+    kwargs:
+      metrics: ["rmse"]
+      col_groups: ["region"]
+      x: "lead_day"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
+      labels:
+        unc_temp_by_lead: "T2m (K)"
+        unc_wind_by_lead: "WSPD (m/s)"
+      title: "Head-to-head by forecast day vs GEFS control"
+      savename: "gcafs_verify_head_to_head_lead.png"
 
   ridge_temp_error:
     input: "pair_met_multi"
@@ -527,7 +735,8 @@ plots:
   # 12 representative regions: all 58 would mean 58 x 2 models x N figures.
   radar_temp:
     input: "pair_met_multi"
-    regions: ["WNA", "ENA", "MED", "EAS", "WAF", "SAS", "SEA", "SAH", "NWS", "NES", "ESAF", "SEAF"]
+    type: "radar"
+    regions: ["WNA", "ENA", "MED", "EAS", "WAF", "SAS", "SEA", "SAH", "NEU", "EAF", "SSA", "AMZ"]
     kwargs:
       obs_var: "temperature"
       mod_var: "temperature"
@@ -537,6 +746,7 @@ plots:
 
   taylor_temp:
     input: "pair_met_multi"
+    type: "taylor"
     regions: ["WNA", "ENA", "MED", "EAS", "WAF", "SAS"]
     kwargs:
       var1: "temperature"
@@ -548,6 +758,7 @@ plots:
 
   perf_temp_warm:
     input: "pair_met_multi"
+    type: "performance"
     regions: ["WNA", "ENA", "MED", "EAS", "WAF", "SAS"]
     kwargs:
       obs_var: "temperature"
@@ -578,7 +789,7 @@ plots:
 
   temp_bias_maps:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: ["WNA", "ENA", "MED", "EAS", "WAF", "SAS"]
     type: "spatial_bias_scatter"
     kwargs:
@@ -643,11 +854,14 @@ execution:
       mode: local
       workers: 1
   allocation:
-    # 732 model times x ~1,000 stations, both models, plus gridded ERA5 fields
-    # and the full figure set: one full node and real walltime.
-    nodes: 1
-    ntasks_per_node: 8
-    cpus_per_task: 24
+    # Gaea C6 nodes have 192 cores. 24 srun ranks x 8 threads = 192 cores per
+    # node; 4 nodes = 96 ranks: 1 scheduler + 1 client + 94 Dask workers inside
+    # ONE reservation. 732 model times x ~1,000 stations, both models, plus
+    # gridded ERA5 fields and the full figure set. Bootstrap cells fan out
+    # across ALL workers via worker_client (uncertainty._run_jobs).
+    nodes: 4
+    ntasks_per_node: 24
+    cpus_per_task: 8
     walltime: "08:00:00"
     account: bil-fire3
     partition: batch

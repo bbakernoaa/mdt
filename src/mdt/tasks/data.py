@@ -500,6 +500,24 @@ def _coerce_sel_label(coord: xr.DataArray, label: Any) -> Any:
     return _as_timedelta(label)
 
 
+def _as_comparable_labels(coord: xr.DataArray, label: Any) -> Any:
+    """Convert requested labels to an array comparable with ``coord``.
+
+    ``_coerce_sel_label`` turns numeric leads into ``pandas.Timedelta`` objects.
+    A plain Python list of those objects has **object** dtype once numpy sees
+    it, and ``DataArray.isin`` on a Dask-backed coordinate then raises
+    ``NotImplementedError: Can not use auto rechunking with object dtype``.
+    Building a typed array up front keeps the comparison in the coordinate's own
+    dtype, so mask-based selection also works on chunked forecast stores.
+    """
+    values = list(label)
+    if coord.dtype.kind == "m":
+        return np.asarray(pd.to_timedelta(values)).astype(coord.dtype)
+    if coord.dtype.kind == "M":
+        return np.asarray(pd.to_datetime(values)).astype(coord.dtype)
+    return np.asarray(values)
+
+
 def _sel_labels(ds: xr.Dataset, labels: Dict[Any, Any]) -> xr.Dataset:
     """Coordinate selection that also works on non-unique forecast indexes.
 
@@ -531,20 +549,26 @@ def _sel_labels(ds: xr.Dataset, labels: Dict[Any, Any]) -> xr.Dataset:
             mask_sel.update(index_sel)
     for key, label in mask_sel.items():
         coord = ds[key]
-        if isinstance(label, slice):
-            mask = xr.ones_like(coord, dtype=bool)
-            if label.start is not None:
-                mask = mask & (coord >= label.start)
-            if label.stop is not None:
-                mask = mask & (coord <= label.stop)
-        elif isinstance(label, (list, tuple, np.ndarray, pd.Index)):
-            mask = coord.isin(list(label))
-        else:
-            mask = coord == label
         # The mask lives on the coordinate's dimension (e.g. lead_time(time)),
         # which need not share the coordinate's name.
         if coord.ndim != 1:
             raise ValueError(f"Coordinate selection on multidimensional coordinate '{key}' requires label indexing.")
+        # Build the indexer with numpy from the 1-D coordinate only. A Dask
+        # coordinate would otherwise yield a Dask boolean array, which
+        # ``isel`` rejects ("Indexing with a boolean dask array is not
+        # allowed"). This reads a single metadata-scale coordinate, never the
+        # data variables, so it is safe inside a worker.
+        values = np.asarray(coord.values)
+        if isinstance(label, slice):
+            mask = np.ones(values.shape, dtype=bool)
+            if label.start is not None:
+                mask = mask & (values >= label.start)
+            if label.stop is not None:
+                mask = mask & (values <= label.stop)
+        elif isinstance(label, (list, tuple, np.ndarray, pd.Index)):
+            mask = np.isin(values, _as_comparable_labels(coord, label))
+        else:
+            mask = values == label
         ds = ds.isel({coord.dims[0]: mask})
     return ds
 

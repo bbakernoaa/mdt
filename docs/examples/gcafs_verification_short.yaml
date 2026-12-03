@@ -25,9 +25,14 @@
 #   * OpenAQ  -- US AirNow PM2.5 sites
 #   * ERA5    -- GRIDDED analysis, used only for spatial statistics maps
 #
-# Regions: MONET's vendored IPCC AR6 mask (`ipcc_ar6`) supplies both the label
-# variable at pairing and the region list for statistics and figures. MONET owns
-# region definitions; MDT only asks for a mask by name.
+# Regions: MONET's `giorgi` mask (19 macro regions) supplies both the label
+# variable at pairing and the region list for statistics and figures. It is used
+# for this short test because the 58-region `ipcc_ar6` set costs ~3x the figures
+# and tables for no extra diagnostic value across 3 days. The lead-time
+# statistics use `glb_zonal` (5 latitude bands) so the hierarchical scorecard
+# stays readable as 5 zones x 6 forecast days. MONET owns region definitions;
+# MDT only asks for a mask by name. The mask name at pairing MUST equal the
+# `region_mask` used downstream: it is also the name of the label variable.
 #
 # FIGURES
 #   statistics tables   one per region per variable per model
@@ -62,24 +67,43 @@ data:
   gcafs_met:
     type: "gefs"
     kwargs:
+      # Feature 003: DAILY leads so forecast-lead scorecards have a real axis:
+      # 3 days x 6 daily leads = 18 files.
+      #
+      # CYCLE SYMMETRY: 12z only, because the GEFS control member is fetched one
+      # cycle at a time and the head-to-head must compare LIKE WITH LIKE. If
+      # GCAFS contributed both 00z and 12z, its per-lead scores would average
+      # twice as many valid times as GEFS's and the comparison would confound
+      # model skill with sampling. The trade-off is that every daily lead then
+      # verifies at 12 UTC, so a diurnal bias appears as a lead-independent
+      # offset; add a matching second cycle to BOTH models to resolve it.
       files:
         - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f012.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f018.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050[1-3]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
       filters:
         shortName: ["TMP", "DPT", "UGRD", "VGRD", "PRES", "RH"]
         # 105 = 2 m above ground, 103 = 10 m above ground, 1 = surface.
         typeOfFirstFixedSurface: [103, 105, 1]
       sel:
-        lead_time: [0, 6, 12, 18]
-    zarr_store:
-      enabled: true
-      backend: "icechunk"
-      icechunk_url: "./zarr_stores/gcafs_verify_met_short_icechunk"
-      max_scan_attempts: 5
-      network_timeout: 900.0
-      max_concurrent_requests: 8
+        lead_time: [0, 24, 48, 72, 96, 120]
+      # Feature 003 needs a real forecast axis on BOTH models. GRIB messages
+      # expose the forecast roles as `leadTime` / `refDate` (grib2io's spellings,
+      # with no CF standard_name), so the roles are declared here rather than
+      # inferred. Without this the paired data has a valid-time axis only and
+      # lead-day statistics are refused as degenerate (FR-012).
+      time_axis:
+        lead_time: leadTime
+        forecast_reference_time: refDate
+    # NO `zarr_store` on purpose. An Icechunk store here is a set of virtual
+    # references written straight from the GRIB scan, which drops the per-file
+    # `leadTime`/`refDate` coordinates and keeps pre-harmonization shortNames
+    # (TMP instead of temperature) on disk. A plain prepared Zarr is written
+    # from the harmonized, time-normalized dataset, so the compute stage reads
+    # the same names and the same forecast axis as the remote model.
 
   # ---------------------------------------------------------------------
   # GCAFS PM2.5 (LOCAL, master stream). The master stream has no .idx, so it
@@ -124,11 +148,18 @@ data:
       product: "gec00.tHHz.pgrb2s.0p25"
       hour: 12
       dates: ["2026-05-01", "2026-05-02", "2026-05-03"]
-      lead_time: [0, 6, 12, 18]
+      # Daily leads must MATCH gcafs_met above, otherwise the lead comparison
+      # only overlaps at Day 0 and silently loses the axis it exists to show.
+      lead_time: [0, 24, 48, 72, 96, 120]
       source: aws
       filters:
         shortName: ["TMP", "DPT", "UGRD", "VGRD", "PRES", "RH"]
         typeOfFirstFixedSurface: [103, 105, 1]
+      # Same forecast-role declaration as gcafs_met, so both models present an
+      # identical `lead_time` axis to the pairing stage.
+      time_axis:
+        lead_time: leadTime
+        forecast_reference_time: refDate
     zarr_store:
       enabled: true
       backend: "icechunk"
@@ -147,7 +178,14 @@ data:
       dates: ["2026-05-01", "2026-05-02", "2026-05-03"]
       lead_time: [0, 6]
       source: aws
-      # No `filters` — see the NOTE at the top of this file.
+      # Filter to the SURFACE level only. Two reasons: PM2.5 (and every mass
+      # field we verify) lives there, and grib2io's native path cannot open
+      # messages spanning several fixed-surface types in one pass -- the chem
+      # file also carries entire-atmosphere AOD columns. Lower-case GRIB
+      # shortNames are not used here: the chem .idx labels (AOTK/PMTF/PMTC) are
+      # wgrib2 names that do not match grib2io shortNames.
+      filters:
+        typeOfFirstFixedSurface: 1
     zarr_store:
       enabled: true
       backend: "icechunk"
@@ -163,8 +201,10 @@ data:
     type: "ghcnh"
     family: ghcnh
     options:
+      # Cycles run 1-3 May but leads reach day 5, so observations must extend to
+      # 8 May for the long leads to have anything to verify against.
       start_date: "2026-05-01"
-      end_date: "2026-05-03"
+      end_date: "2026-05-08"
       # Globally stratified AR6 subset (<=20 stations/region), one ID per line.
       stations_file: "docs/examples/data/ghcnh_ar6_global_stations.txt"
       variables:
@@ -211,7 +251,11 @@ pairing:
     sources: ["gcafs_met", "gefs_ctrl"]
     target: "ghcnh_obs"
     method: "bilinear"
-    mask: giorgi              # MONET attaches the AR6 label here
+    # Attach BOTH region sets once, here at the pairing boundary: statistics
+    # group by giorgi, lead scorecards by glb_zonal. Rasterizing a mask over
+    # the full paired grid costs minutes; doing it per downstream task was
+    # the largest serial cost in the run.
+    mask: [giorgi, glb_zonal]
     kwargs:
       time_tolerance: "3h"
 
@@ -236,7 +280,7 @@ statistics:
   # ---- Point verification (multi-model x region) ----------------------
   temp_stats:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: all
     metrics: ["rmse", "mb", "mae", "r2", "ioa_m"]
     kwargs:
@@ -292,6 +336,106 @@ statistics:
       mod_var: "tot_pm25_param193"
       savename: "gcafs_verify_pm25_{region}.md"
 
+  # ---- Pairwise significance (drives the METviewer scorecards) ---------
+  # A METviewer scorecard colours each cell by whether that model's score
+  # DIFFERS SIGNIFICANTLY from a reference model's, so it consumes a paired
+  # bootstrap rather than a plain per-region score. `compare` names the
+  # baseline; `uncertainty` tunes the resampling. One task per variable,
+  # because a paired difference is defined for one quantity at a time.
+  unc_temp:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty:
+      n_boot: 2000
+      block_size: 6          # ~36 h blocks: keeps autocorrelated weather together
+      confidence_level: 0.95
+      seed: 42
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      label: "T2m (K)"
+  unc_dewpoint:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    kwargs:
+      obs_var: "dew_point_temperature"
+      mod_var: "dew_point_temperature"
+      label: "Td2m (K)"
+  unc_wind:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    kwargs:
+      obs_var: "wind_speed"
+      mod_var: "WSPD_10maboveground"
+      label: "WSPD (m/s)"
+  unc_pressure:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    kwargs:
+      obs_var: "station_level_pressure"
+      mod_var: "pressure"
+      label: "Psta (Pa)"
+  unc_humidity:
+    input: "pair_met_multi"
+    region_mask: giorgi
+    regions: all
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse", "mae", "mb"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    kwargs:
+      obs_var: "relative_humidity"
+      mod_var: "relative_humidity"
+      label: "RH (%)"
+
+  # Region x forecast-day cells, so one scorecard can show whether a model's
+  # advantage holds at every lead or washes out by day 5.
+  unc_temp_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    kwargs:
+      obs_var: "temperature"
+      mod_var: "temperature"
+      label: "T2m (K)"
+  unc_wind_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    compare: "gefs_ctrl"
+    models: ["gcafs_met", "gefs_ctrl"]
+    metrics: ["rmse"]
+    uncertainty: {n_boot: 2000, block_size: 6, confidence_level: 0.95, seed: 42}
+    kwargs:
+      obs_var: "wind_speed"
+      mod_var: "WSPD_10maboveground"
+      label: "WSPD (m/s)"
+
   # ---- Gridded field statistics (dim=[time] keeps the map) -----------
   # A representative region subset: every region would mean 58 maps per
   # metric, which is mostly redundant for a spatial-structure figure.
@@ -316,52 +460,146 @@ statistics:
       dim: ["time"]
       savename: "gcafs_verify_era5_wind_{region}.md"
 
-plots:
-  # ---- Scorecards: the head-to-head summary ---------------------------
-  scorecard_rmse:
-    input: [temp_stats, dewpoint_stats, wind_stats, pressure_stats, humidity_stats]
-    type: "scorecard"
+  # ---- Feature 003: region x forecast-day statistics -------------------
+  # One flox pass covers every (region, day) combination, so cost tracks data
+  # size rather than group count. A coarse mask keeps the scorecard readable:
+  # 5 latitude bands x 6 days = 30 columns, versus 348 with the AR6 set.
+  temp_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    metrics: ["rmse", "mb", "r2", "ioa_m"]
     kwargs:
-      value: "rmse"
-      x: "variable"
-      y: "region"
-      cmap: "YlOrRd"
-      lower_is_better: true
+      obs_var: "temperature"
+      mod_var: "temperature"
+      savename: "gcafs_verify_lead_temp.md"
+  wind_by_lead:
+    input: "pair_met_multi"
+    region_mask: glb_zonal
+    regions: all
+    group_by: [region, lead_day]
+    metrics: ["rmse", "mb", "r2", "ioa_m"]
+    kwargs:
+      obs_var: "wind_speed"
+      mod_var: "WSPD_10maboveground"
+      savename: "gcafs_verify_lead_wind.md"
+
+plots:
+  # ---- Feature 003: the hierarchical lead scorecard --------------------
+  # Columns: region (outer) > forecast day (inner). Rows: statistic (outer) >
+  # variable (inner). Colour is scaled per row block so kelvin and m/s stay
+  # comparable while cells still show the true value; cells resting on fewer
+  # than min_n samples are marked so a day-5 score from a handful of pairs is
+  # not mistaken for a day-0 score from thousands.
+  lead_scorecard:
+    input: [unc_temp_by_lead, unc_wind_by_lead]
+    type: "metviewer"
+    kwargs:
+      col_groups: ["region"]
+      x: "lead_day"
+      row_groups: ["metric"]
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
       labels:
-        temp_stats: "T2m (K)"
-        dewpoint_stats: "Td2m (K)"
-        wind_stats: "WSPD (m/s)"
-        pressure_stats: "Psta (Pa)"
-        humidity_stats: "RH (%)"
-      title: "GCAFS vs GEFS control: RMSE by AR6 region"
+        unc_temp_by_lead: "T2m (K)"
+        unc_wind_by_lead: "WSPD (m/s)"
+      title: "GCAFS vs GEFS control by region and forecast day"
+      savename: "gcafs_verify_lead_scorecard.png"
+
+  # ---- Scorecards: the head-to-head summary ---------------------------
+  # METviewer-style tables: the statistic is the outer row band, variables are
+  # rows, regions are columns, and every cell prints its value. The tiers are
+  # derived from the data (`layout: metviewer`) rather than spelled out, so
+  # adding a statistic or a region needs no config change.
+  scorecard_rmse:
+    input: [unc_temp, unc_dewpoint, unc_wind, unc_pressure, unc_humidity]
+    type: "metviewer"
+    kwargs:
+      metrics: ["rmse"]
+      x: "region"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
+      labels:
+        unc_temp: "T2m (K)"
+        unc_dewpoint: "Td2m (K)"
+        unc_wind: "WSPD (m/s)"
+        unc_pressure: "Psta (Pa)"
+        unc_humidity: "RH (%)"
+      title: "GCAFS vs GEFS control: RMSE by region"
       savename: "gcafs_verify_scorecard_rmse.png"
   scorecard_bias:
-    input: [temp_stats, dewpoint_stats, wind_stats, pressure_stats, humidity_stats]
-    type: "scorecard"
+    input: [unc_temp, unc_dewpoint, unc_wind, unc_pressure, unc_humidity]
+    type: "metviewer"
     kwargs:
-      value: "mb"
-      x: "variable"
-      y: "region"
-      cmap: "RdBu_r"
-      center: 0.0
+      metrics: ["mb"]
+      x: "region"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
       labels:
-        temp_stats: "T2m (K)"
-        dewpoint_stats: "Td2m (K)"
-        wind_stats: "WSPD (m/s)"
-        pressure_stats: "Psta (Pa)"
-        humidity_stats: "RH (%)"
-      title: "GCAFS vs GEFS control: bias by AR6 region (model - obs)"
+        unc_temp: "T2m (K)"
+        unc_dewpoint: "Td2m (K)"
+        unc_wind: "WSPD (m/s)"
+        unc_pressure: "Psta (Pa)"
+        unc_humidity: "RH (%)"
+      title: "GCAFS vs GEFS control: bias by region"
       savename: "gcafs_verify_scorecard_bias.png"
-  # Region x metric for temperature alone: separates bias from scatter.
+  # One variable, every statistic: regions are rows and statistics are columns,
+  # which is the classic METviewer scorecard shape.
   scorecard_temp_metrics:
-    input: "temp_stats"
-    type: "scorecard"
+    input: "unc_temp"
+    type: "metviewer"
     kwargs:
       x: "metric"
       y: "region"
-      cmap: "YlOrRd"
-      title: "GCAFS vs GEFS control: 2 m temperature, region x metric"
+      confidence_level: 0.95
+      title: "GCAFS vs GEFS control: 2 m temperature, region x statistic"
       savename: "gcafs_verify_scorecard_temp_metrics.png"
+
+  # ---- Head-to-head: is one model better than the other? ----------------
+  # `compare` names the REFERENCE model; every other model is shown as
+  # (model - reference) over the same region/lead/variable/metric, so a
+  # negative cell means that model beat the reference there. The reference is a
+  # config value, not a hardcoded pair: point it at whichever model you want as
+  # the baseline (here GEFS control), and `models` names the paired models.
+  head_to_head_rmse:
+    input: [unc_temp, unc_dewpoint, unc_wind, unc_pressure, unc_humidity]
+    type: "metviewer"
+    kwargs:
+      metrics: ["rmse", "mae", "mb"]
+      x: "region"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
+      labels:
+        unc_temp: "T2m (K)"
+        unc_dewpoint: "Td2m (K)"
+        unc_wind: "WSPD (m/s)"
+        unc_pressure: "Psta (Pa)"
+        unc_humidity: "RH (%)"
+      title: "Head-to-head vs GEFS control"
+      savename: "gcafs_verify_head_to_head.png"
+
+  # Same comparison resolved by forecast day: exposes whether one model wins at
+  # short leads and loses at long ones, which a single aggregate number hides.
+  head_to_head_by_lead:
+    input: [unc_temp_by_lead, unc_wind_by_lead]
+    type: "metviewer"
+    kwargs:
+      metrics: ["rmse"]
+      col_groups: ["region"]
+      x: "lead_day"
+      y: "variable"
+      confidence_level: 0.95
+      min_n: 30
+      labels:
+        unc_temp_by_lead: "T2m (K)"
+        unc_wind_by_lead: "WSPD (m/s)"
+      title: "Head-to-head by forecast day vs GEFS control"
+      savename: "gcafs_verify_head_to_head_lead.png"
 
   # ---- Ridgeline: one ridge per region AND model ----------------------
   ridge_temp_error:
@@ -394,6 +632,7 @@ plots:
   # ---- Radar: every model as its own series, one chart per region -----
   radar_temp:
     input: "pair_met_multi"
+    type: "radar"
     regions: ["WNA", "ENA", "MED"]
     kwargs:
       obs_var: "temperature"
@@ -405,6 +644,7 @@ plots:
   # ---- Taylor: models overlay on one diagram per region ---------------
   taylor_temp:
     input: "pair_met_multi"
+    type: "taylor"
     regions: ["WNA", "MED"]
     kwargs:
       var1: "temperature"
@@ -416,6 +656,7 @@ plots:
   # ---- Performance: warm-event exceedance, per model ------------------
   perf_temp_warm:
     input: "pair_met_multi"
+    type: "performance"
     regions: ["WNA", "MED"]
     kwargs:
       obs_var: "temperature"
@@ -448,7 +689,7 @@ plots:
   # ---- Station bias panels --------------------------------------------
   temp_bias_maps:
     input: "pair_met_multi"
-    region_mask: ipcc_ar6
+    region_mask: giorgi
     regions: ["WNA", "ENA"]
     type: "spatial_bias_scatter"
     kwargs:
@@ -515,10 +756,16 @@ execution:
       mode: local
       workers: 1
   allocation:
-    nodes: 1
-    ntasks_per_node: 4
+    # Gaea C6 nodes have 192 cores. 24 srun ranks x 8 threads = 192 cores per
+    # node; 4 nodes = 96 ranks: 1 scheduler + 1 client + 94 Dask workers, all
+    # inside ONE reservation (no per-worker job submissions). Bootstrap cells
+    # fan out across ALL workers via worker_client (uncertainty._run_jobs).
+    nodes: 4
+    ntasks_per_node: 24
     cpus_per_task: 8
-    walltime: "00:40:00"
+    # 2000 bootstrap resamples per cell (so the 99.9% significance tier is
+    # expressible); each cell is its own Dask task on the cluster.
+    walltime: "01:00:00"
     account: bil-fire3
     partition: batch
     slurm_cluster: c6

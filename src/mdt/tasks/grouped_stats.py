@@ -31,6 +31,7 @@ import logging
 from typing import Any, Iterable
 
 import numpy as np
+import pandas as pd
 import xarray as xr
 
 logger = logging.getLogger(__name__)
@@ -116,12 +117,42 @@ def _sum_over_all_but_group(fields: xr.Dataset, group: Any) -> xr.Dataset:
     the surviving dimensions afterwards yields the true total per group.
     """
     group = _materialize_labels(group)
+    # Strip the label's own coordinates and name. On a gridded (y, x) mask,
+    # xarray flattens the label with ``stack(..., create_index=True)``, which
+    # fails whenever the dataset already carries more than one index along the
+    # stacked dimensions (a regridded pairing keeps both ``latitude``/``longitude``
+    # and ``y``/``x``). The label values are all that matter here.
+    if isinstance(group, xr.DataArray):
+        group = xr.DataArray(np.asarray(group.values), dims=group.dims)
+    # Same hazard on the data side: auxiliary (non-dimension) coordinates that
+    # span the grouped dimensions make the internal stack ambiguous. They carry
+    # no information for a sum, so drop them before grouping.
+    aux = [name for name in fields.coords if name not in fields.dims]
+    if aux:
+        fields = fields.drop_vars(aux)
     grouped = fields.groupby(group).sum()
     gname = group.name if group.name is not None else "group"
     leftovers = [dim for dim in grouped.dims if dim != gname]
     if leftovers:
         grouped = grouped.sum(dim=leftovers)
     return grouped
+
+
+def _map_group_mean(obsbar: xr.DataArray, group: xr.DataArray) -> xr.DataArray:
+    """Look up each sample's group mean, tolerating labels the mean lacks.
+
+    ``groupby`` drops unassigned (NaN) samples, so the reduced mean carries only
+    the groups that actually had data. A direct ``sel`` on the sample labels then
+    fails with *not all values found in index* — which is exactly what happens
+    for points outside every region mask. Missing labels become NaN here and are
+    removed downstream by the finite-value mask.
+    """
+    labels = np.asarray(group.values)
+    index = pd.Index(np.asarray(obsbar[obsbar.dims[0]].values))
+    positions = index.get_indexer(labels.reshape(-1))
+    values = np.asarray(obsbar.values).reshape(-1)
+    mapped = np.where(positions >= 0, values[np.clip(positions, 0, None)], np.nan)
+    return xr.DataArray(mapped.reshape(labels.shape), dims=group.dims, coords=group.coords)
 
 
 def _second_pass_terms(data: xr.Dataset, group: Any, obs: str, mod: str, weights: str | None, obsbar: xr.DataArray) -> xr.Dataset:
@@ -139,7 +170,7 @@ def _second_pass_terms(data: xr.Dataset, group: Any, obs: str, mod: str, weights
     # Broadcast the per-group observed mean back onto the data grid. The
     # grouped reduction dimension is named after the group coordinate, so a
     # pointwise select maps means onto the original (time, lat, lon) grid.
-    mean_on_grid = obsbar.sel({obsbar.dims[0]: group})
+    mean_on_grid = _map_group_mean(obsbar, group)
     valid = np.isfinite(obs_da) & np.isfinite(mod_da)
     a = abs(mod_da - mean_on_grid)
     b = abs(obs_da - mean_on_grid)
@@ -247,3 +278,72 @@ def compute_grouped_metrics(
             per_group["all"] = values
         result[metric] = per_group
     return result
+
+
+# ---------------------------------------------------------------------------
+# Composite group labels (multi-key grouping in one reduction)
+# ---------------------------------------------------------------------------
+
+#: Separator between the parts of a composite label. The ASCII unit separator
+#: cannot appear in a region acronym or a day label, so splitting is unambiguous
+#: where a printable separator (``|``, ``_``) could collide.
+COMPOSITE_SEPARATOR = "\x1f"
+
+
+def format_lead_day_label(value: Any) -> str:
+    """Return the canonical forecast-day label, e.g. ``0`` -> ``"D00"``.
+
+    Zero padding is deliberate: the scorecard's header ordering preserves
+    first-appearance order, so ``D00``…``D10`` must sort lexically the same as
+    numerically (research R3). Negative values (a forecast initialized after the
+    valid time, which should not happen) keep their sign.
+    """
+    day = int(np.rint(float(value)))
+    return f"D{day:02d}" if day >= 0 else f"D-{abs(day):02d}"
+
+
+def build_composite_label(*parts: Any) -> xr.DataArray:
+    """Combine several label arrays into one group label per sample.
+
+    Multi-key grouping must stay a SINGLE grouped reduction so cost tracks data
+    size rather than group count (FR-005/SC-004). Flox reduces one label array,
+    so the keys are joined here and split again by :func:`split_composite_label`.
+
+    Parameters
+    ----------
+    *parts
+        Label arrays (or scalars) to join, in outer-to-inner order. Arrays are
+        broadcast together and stringified so mixed dtypes (region names, day
+        numbers) combine without a common dtype requirement.
+
+    Returns
+    -------
+    xarray.DataArray
+        Object-dtype label array named ``"group"``.
+    """
+    if not parts:
+        raise ValueError("build_composite_label requires at least one label array.")
+    arrays = [xr.DataArray(part) if not isinstance(part, xr.DataArray) else part for part in parts]
+    broadcast = xr.broadcast(*arrays)
+    joined = np.char.add(np.asarray(broadcast[0].values).astype(str), "")
+    for extra in broadcast[1:]:
+        joined = np.char.add(joined, COMPOSITE_SEPARATOR)
+        joined = np.char.add(joined, np.asarray(extra.values).astype(str))
+    first = broadcast[0]
+    return xr.DataArray(joined.astype(object), dims=first.dims, coords=first.coords, name="group")
+
+
+def split_composite_label(label: Any) -> list[str]:
+    """Split a composite group label back into its parts.
+
+    Parameters
+    ----------
+    label
+        A value produced by :func:`build_composite_label`.
+
+    Returns
+    -------
+    list of str
+        One entry per original key, outer-to-inner.
+    """
+    return str(label).split(COMPOSITE_SEPARATOR)

@@ -457,9 +457,13 @@ class ConfigParser:
         for name, details in self.pairing.items():
             if "mask" in details:
                 mask_val = details["mask"]
-                if not isinstance(mask_val, str) or not mask_val.strip():
+                # A list attaches several region sets at the pairing boundary,
+                # so downstream tasks never re-rasterize a mask per task.
+                names = mask_val if isinstance(mask_val, list) else [mask_val]
+                if not names or any(not isinstance(item, str) or not item.strip() for item in names):
                     raise ValueError(
-                        f"Configuration validation failed: Pairing '{name}' has invalid 'mask' value \u2014 must be a non-empty string."
+                        f"Configuration validation failed: Pairing '{name}' has invalid 'mask' value — "
+                        "must be a non-empty string or a list of non-empty strings."
                     )
 
         # Validate regions in plots and statistics

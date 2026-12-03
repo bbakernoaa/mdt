@@ -75,12 +75,20 @@ class TestMaskValidation:
         with pytest.raises(ValueError, match="Pairing 'pair_test' has invalid 'mask' value"):
             ConfigParser(cfg)
 
-    def test_mask_list_raises(self, tmp_path):
-        """A list mask value should raise ValueError."""
-        config = _base_config_with_pairing(mask=["land"])
+    def test_mask_list_of_names_is_valid(self, tmp_path):
+        """A list of mask names attaches several region sets at pairing."""
+        config = _base_config_with_pairing(mask=["land", "giorgi"])
         cfg = _write_config(tmp_path, config)
-        with pytest.raises(ValueError, match="Pairing 'pair_test' has invalid 'mask' value"):
-            ConfigParser(cfg)
+        parser = ConfigParser(cfg)
+        assert parser.pairing["pair_test"]["mask"] == ["land", "giorgi"]
+
+    def test_mask_empty_or_mixed_list_raises(self, tmp_path):
+        """An empty list, or one with a non-name entry, is still invalid."""
+        for bad in ([], ["land", ""], ["land", 3]):
+            config = _base_config_with_pairing(mask=bad)
+            cfg = _write_config(tmp_path, config)
+            with pytest.raises(ValueError, match="Pairing 'pair_test' has invalid 'mask' value"):
+                ConfigParser(cfg)
 
     def test_no_mask_key_is_valid(self, tmp_path):
         """Absence of mask key should not raise (backward compatibility)."""

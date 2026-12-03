@@ -128,18 +128,30 @@ def _pivot_model_columns(data: xr.Dataset, model_dim: str, kwargs: Dict[str, Any
     if obs_var not in data.variables or mod_var not in data.variables:
         return None
 
+    from mdt.utils import resolve_model_role
+
+    # `var1`/`var2` name the SAME quantity on both sides in the multi-model
+    # examples. After pairing the model values live under `<name>_model`, so a
+    # raw `data[mod_var]` would copy the observation into every model column and
+    # every diagram would report zero error for every model.
+    model_var = resolve_model_role(data, mod_var, model_dim)
+    if model_var == obs_var and f"{obs_var}_model" in data.variables:
+        model_var = f"{obs_var}_model"
+    overlay_kwargs_src = dict(kwargs)
+    overlay_kwargs_src[mod_key] = model_var
+
     models = data[model_dim].values.tolist()
     pivoted = data.sel({model_dim: models[0]})[[obs_var]]
     columns: list[str] = []
     for model in models:
         label = str(model)
         if label == obs_var or label in pivoted.variables:
-            label = f"{mod_var}_{_sanitize_region_name(label)}"
-        pivoted[label] = data.sel({model_dim: model})[mod_var]
+            label = f"{model_var}_{_sanitize_region_name(label)}"
+        pivoted[label] = data.sel({model_dim: model})[model_var]
         columns.append(label)
     pivoted.attrs = dict(data.attrs)
 
-    overlay_kwargs = dict(kwargs)
+    overlay_kwargs = dict(overlay_kwargs_src)
     overlay_kwargs[mod_key] = columns
     return pivoted, overlay_kwargs
 
@@ -398,37 +410,46 @@ def generate_plot(
     if plot_type.lower() in VERIFICATION_PLOT_TYPES:
         return generate_verification_plot(name, plot_type, input_data, kwargs, named_inputs=named_inputs)
 
-    model_dim = kwargs.pop("model_dim", input_data.attrs.get("mdt_model_dim", "model") if isinstance(input_data, xr.Dataset) else "model")
-    if isinstance(input_data, xr.Dataset) and model_dim in input_data.dims:
-        if track == "A" and plot_type.lower() in _OVERLAY_PLOT_TYPES:
-            # Scatter/Taylor/timeseries-stat classes plot a list of model
-            # variables on one axis: compare all models in a single figure.
-            pivoted = _pivot_model_columns(input_data, model_dim, kwargs)
-            if pivoted is not None:
-                pivot_data, pivot_kwargs = pivoted
-                return _generate_single_plot(name, plot_type, pivot_data, pivot_kwargs, track)
-        if track == "A" and plot_type.lower() in _FACET_PLOT_TYPES:
-            # Maps cannot overlay models meaningfully: one panel per model.
-            return _generate_facet_plot(name, plot_type, input_data, model_dim, kwargs)
-        results = {}
-        for model in input_data[model_dim].values.tolist():
-            model_kwargs = dict(kwargs)
-            if model_kwargs.get("savename"):
-                path = Path(model_kwargs["savename"])
-                model_kwargs["savename"] = str(path.with_name(f"{path.stem}_{_sanitize_region_name(str(model))}{path.suffix}"))
-            results[str(model)] = generate_plot(
-                name=f"{name}_{model}", plot_type=plot_type, input_data=input_data.sel({model_dim: model}), kwargs=model_kwargs, track=track
-            )
-        return results
-    # Separation of concerns: region definitions live in MONET. Resolve FIRST so
-    # an explicit `regions` list is seen (popping it early would look like
-    # "regions omitted" and expand to every region in the mask).
+    # Separation of concerns: region definitions live in MONET. Resolve them
+    # BEFORE the model-dimension dispatch below. The pivot and facet branches
+    # return early, so resolving later would leave `regions` / `region_mask_name`
+    # in the kwargs that reach a monet-plots constructor — matplotlib then
+    # rejects them as unknown keyword arguments.
     from mdt.tasks.region_masks import resolve_region_options
 
     kwargs = resolve_region_options(kwargs)
     regions = kwargs.pop("regions", None)
     # Provenance-only key: must never reach a plot constructor.
     region_mask_name = kwargs.pop("region_mask_name", None)
+
+    def dispatch(data: Any, plot_kwargs: Dict[str, Any]) -> Any:
+        """Draw one plot for the given (already region-filtered) data."""
+        model_dim = plot_kwargs.pop(
+            "model_dim",
+            data.attrs.get("mdt_model_dim", "model") if isinstance(data, xr.Dataset) else "model",
+        )
+        if isinstance(data, xr.Dataset) and model_dim in data.dims:
+            if track == "A" and plot_type.lower() in _OVERLAY_PLOT_TYPES:
+                # Scatter/Taylor/timeseries-stat classes plot a list of model
+                # variables on one axis: compare all models in a single figure.
+                pivoted = _pivot_model_columns(data, model_dim, plot_kwargs)
+                if pivoted is not None:
+                    pivot_data, pivot_kwargs = pivoted
+                    return _generate_single_plot(name, plot_type, pivot_data, pivot_kwargs, track)
+            if track == "A" and plot_type.lower() in _FACET_PLOT_TYPES:
+                # Maps cannot overlay models meaningfully: one panel per model.
+                return _generate_facet_plot(name, plot_type, data, model_dim, plot_kwargs)
+            results = {}
+            for model in data[model_dim].values.tolist():
+                model_kwargs = dict(plot_kwargs)
+                if model_kwargs.get("savename"):
+                    path = Path(model_kwargs["savename"])
+                    model_kwargs["savename"] = str(path.with_name(f"{path.stem}_{_sanitize_region_name(str(model))}{path.suffix}"))
+                results[str(model)] = generate_plot(
+                    name=f"{name}_{model}", plot_type=plot_type, input_data=data.sel({model_dim: model}), kwargs=model_kwargs, track=track
+                )
+            return results
+        return _generate_single_plot(name, plot_type, data, plot_kwargs, track)
 
     if regions:
         if not isinstance(input_data, xr.Dataset):
@@ -447,12 +468,38 @@ def generate_plot(
                 logger.warning("Plot '%s': region '%s' has no data, skipping.", name, region)
                 continue
             region_savename = savename_template.replace("{region}", _sanitize_region_name(region))
-            region_kwargs = {**kwargs, "savename": region_savename}
-            result = _generate_single_plot(name, plot_type, filtered, region_kwargs, track)
-            region_results.append(result)
+            region_results.append(dispatch(filtered, {**kwargs, "savename": region_savename}))
         return region_results
-    else:
-        return _generate_single_plot(name, plot_type, input_data, kwargs, track)
+    return dispatch(input_data, kwargs)
+
+
+def _canonical_spatial_names(data: Union[xr.Dataset, xr.DataArray]) -> tuple[str | None, str | None]:
+    """Name the single longitude/latitude pair a spatial renderer should use.
+
+    Pairing and regridding both contribute coordinates, so a field can carry
+    ``x``/``y`` dimension coords alongside 1-D ``lon``/``lat`` *and* the model's
+    2-D ``longitude``/``latitude``. A renderer that resolves coordinates by CF
+    metadata then finds several equally valid candidates and refuses to draw.
+    Returning the names lets the caller pass them explicitly, which is how the
+    renderer's own error message says to disambiguate.
+    """
+    items = dict(getattr(data, "coords", {}))
+    items.update(getattr(data, "data_vars", {}))
+
+    def pick(aliases: tuple[str, ...]) -> str | None:
+        """First named alias that exists as a 1-D coordinate over a dimension."""
+        for name in aliases:
+            if name not in items:
+                continue
+            dims = getattr(items[name], "dims", ())
+            if len(dims) == 1 and dims[0] in data.dims:
+                return name
+        return None
+
+    # Prefer explicit geographic names, then the projected/dimension axes.
+    lon = pick(("lon", "longitude")) or pick(("x",))
+    lat = pick(("lat", "latitude")) or pick(("y",))
+    return lon, lat
 
 
 def _generate_single_plot(
@@ -916,23 +963,21 @@ def _generate_static_plot(
             logger.info("Computed spatial average timeseries across all sites for '%s'.", name)
 
         # SpatialImshow expects monotonic 1D map axes. Some regridded outputs
-        # carry both 1D (lat/lon) and 2D (latitude/longitude) coordinates;
-        # prefer the 1D axes for imshow-style rendering.
-        if (
-            plot_type == "spatial"
-            and isinstance(data, xr.DataArray)
-            and "lat" in data.coords
-            and "lon" in data.coords
-            and "latitude" in data.coords
-            and "longitude" in data.coords
-            and data.coords["latitude"].ndim == 2
-            and data.coords["longitude"].ndim == 2
-            and data.coords["lat"].ndim == 1
-            and data.coords["lon"].ndim == 1
-        ):
-            data = data.drop_vars(["latitude", "longitude"])
+        # carry several aliases for the same axis (1-D `lat`/`lon` from the
+        # regridder next to the model's 2-D `latitude`/`longitude`), and the
+        # renderer then refuses to pick one ("Could not identify a unique
+        # longitude coordinate"). Naming the pair explicitly disambiguates;
+        # `statsmap` renders through the same spatial class, so it needs this
+        # too. An explicit configuration always wins.
+        spatial_like = plot_type in ("spatial", "statsmap")
+        if spatial_like and isinstance(data, (xr.Dataset, xr.DataArray)):
+            lon_name, lat_name = _canonical_spatial_names(data)
+            if lon_name and not (constructor_kwargs.get("lon_coord") or constructor_kwargs.get("x")):
+                constructor_kwargs["lon_coord"] = lon_name
+            if lat_name and not (constructor_kwargs.get("lat_coord") or constructor_kwargs.get("y")):
+                constructor_kwargs["lat_coord"] = lat_name
 
-        if plot_type == "spatial" and isinstance(data, xr.DataArray) and data.ndim > 2:
+        if spatial_like and isinstance(data, xr.DataArray) and data.ndim > 2:
             data = data.squeeze(drop=True)
 
         # If modelvar is specified, subset the dataset to only that variable

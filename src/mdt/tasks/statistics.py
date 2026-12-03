@@ -1,8 +1,9 @@
 import inspect
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Union, cast
+from typing import Any, Dict, List, Optional, Union, cast
 
+import numpy as np
 import pandas as pd
 import xarray as xr
 
@@ -79,8 +80,34 @@ def compute_statistics(
 
     kwargs = resolve_region_options(kwargs)
     regions = kwargs.pop("regions", None)
+    # A statistics task may request a different region set than pairing attached
+    # (e.g. coarse glb_zonal bands for a lead scorecard). Attach it via MONET so
+    # `region_mask` means what it says instead of silently using another label.
+    from mdt.tasks.region_masks import ensure_region_labels
+
+    input_data = ensure_region_labels(input_data, kwargs.get("region_mask_name"))
 
     model_dim = kwargs.pop("model_dim", input_data.attrs.get("mdt_model_dim", "model") if isinstance(input_data, xr.Dataset) else "model")
+    # Paired data keeps the observation field under its own name and renames the
+    # model side with a suffix (monet's `suffix="_model"`). A config that names
+    # the same quantity on both sides (obs_var=mod_var="temperature") would
+    # therefore compare observations with themselves and report zero error, so
+    # resolve each role to the field that actually plays it.
+    if isinstance(input_data, xr.Dataset):
+        kwargs = _resolve_role_variables(kwargs, input_data, model_dim)
+    # METviewer significance must run BEFORE the per-model recursion below: the
+    # paired bootstrap needs every model present at once (it compares each one
+    # against the reference), while the recursion slices the model dimension
+    # away and would leave nothing to compare against.
+    if kwargs.get("uncertainty") or kwargs.get("compare"):
+        from mdt.tasks.uncertainty import compute_paired_uncertainty
+
+        return compute_paired_uncertainty(
+            name,
+            metrics,
+            input_data,
+            {**kwargs, **({"regions": regions} if regions else {}), "model_dim": model_dim},
+        )
     if isinstance(input_data, xr.Dataset) and model_dim in input_data.dims:
         results = {}
         savename = kwargs.get("savename")
@@ -113,7 +140,10 @@ def compute_statistics(
         if not isinstance(input_data, xr.Dataset):
             raise ValueError("Region filtering requires an xarray Dataset.")
         savename_template = kwargs.get("savename", "")
-        if "{region}" not in savename_template:
+        # Only a savename that was actually requested must carry the placeholder;
+        # per-region results returned for downstream consumers (e.g. a scorecard)
+        # need no file at all.
+        if savename_template and "{region}" not in savename_template:
             raise ValueError(f"Statistics '{name}': savename must contain '{{region}}' placeholder when regions are specified.")
         region_var = _find_region_variable(input_data, kwargs.get("region_mask_name"))
         # No materialization here. Paired data arrives already materialized
@@ -135,7 +165,14 @@ def compute_statistics(
         mod_var = kwargs.get("mod_var", "mod")
         weights = kwargs.get("weights")
         weights_name = weights if isinstance(weights, str) else None
-        use_grouped = backend != "per_region" and bool(derivable) and obs_var in input_data and mod_var in input_data
+        # The grouped backend returns ONE scalar per region, which is what
+        # scorecards and tables need. A caller that passes `dim` wants the
+        # reduction to keep every other dimension (a per-grid-cell map, e.g. the
+        # gridded ERA5 spatial-statistics figures), and that is inexpressible
+        # here: grouping over the region mask would collapse the very grid the
+        # map is drawn from. Those requests take the per-region metric path.
+        dim_requested = bool(kwargs.get("dim"))
+        use_grouped = backend != "per_region" and bool(derivable) and not dim_requested and obs_var in input_data and mod_var in input_data
 
         all_results: Dict[str, Any] = {}
         if use_grouped:
@@ -162,8 +199,9 @@ def compute_statistics(
                     if not _is_empty(filtered):
                         raw_kwargs = {k: v for k, v in kwargs.items() if k not in {"savename"}}
                         region_results.update(_compute_single(name, unsupported, filtered, raw_kwargs))
-                region_savename = savename_template.replace("{region}", str(region).replace(" ", "_"))
-                _save_statistics(name, region_results, region_savename)
+                region_savename = savename_template.replace("{region}", str(region).replace(" ", "_")) if savename_template else None
+                if region_savename:
+                    _save_statistics(name, region_results, region_savename)
                 all_results[str(region)] = region_results
             return all_results
 
@@ -173,8 +211,8 @@ def compute_statistics(
             if _is_empty(filtered):
                 logger.warning("Statistics '%s': region '%s' has no data, skipping.", name, region)
                 continue
-            region_savename = savename_template.replace("{region}", region.replace(" ", "_"))
-            region_kwargs = {**kwargs, "savename": region_savename}
+            region_savename = savename_template.replace("{region}", region.replace(" ", "_")) if savename_template else None
+            region_kwargs = {**kwargs, "savename": region_savename} if region_savename else {k: v for k, v in kwargs.items() if k != "savename"}
             region_kwargs.pop("regions", None)
             region_results = _compute_single(name, metrics, filtered, region_kwargs)
             all_results[region] = region_results
@@ -256,7 +294,76 @@ _GROUP_DIM_ALIASES = {
     "level": ("level", "lev", "z", "pressure", "plev"),
     "band": ("band",),
     "region": ("region",),
+    # Forecast lead labels attached at pairing (contracts/lead-label.md). The
+    # day bin is what scorecards group by; the exact hours stay available for
+    # sub-daily analysis without re-pairing.
+    "lead_day": ("lead_day", "forecast_day", "day"),
+    "lead_hours": ("lead_hours", "lead_time", "forecast_period", "step"),
 }
+
+#: Suffix monet applies to model-side variables when pairing renames them.
+_MODEL_SUFFIX = "_model"
+
+
+def _resolve_role_variables(kwargs: Dict[str, Any], data: xr.Dataset, model_dim: str) -> Dict[str, Any]:
+    """Point ``obs_var``/``mod_var`` at the fields that actually play each role.
+
+    Paired data keeps the observation under its original name and renames the
+    model side to ``<name>_model``. A configuration that names the same quantity
+    for both roles (the natural thing to write, and what the multi-model
+    examples do: ``obs_var: temperature`` / ``mod_var: temperature``) would
+    therefore compare observations against observations and report zero error.
+
+    For the model role a candidate spanning the model dimension is preferred, so
+    a multi-model dataset picks the model-indexed field even when a same-named
+    observation field also exists. When no alternative matches, the requested
+    names are returned untouched and the existing missing-variable error applies.
+    """
+    resolved = dict(kwargs)
+    for role, suffix in (("obs_var", "_obs"), ("mod_var", _MODEL_SUFFIX)):
+        name = resolved.get(role)
+        if not isinstance(name, str) or not name:
+            continue
+        alternative = f"{name}{suffix}"
+        if role == "mod_var":
+            # Only re-point when the named field is not already model-indexed
+            # and a model-indexed alternative exists; that is the obs-vs-obs trap.
+            present = name in data
+            if present and model_dim in data[name].dims:
+                continue
+            if alternative in data:
+                resolved[role] = alternative
+            continue
+        if name not in data and alternative in data:
+            resolved[role] = alternative
+    return resolved
+
+
+def _region_label_variable(data: xr.Dataset) -> Optional[str]:
+    """Return the region label variable present on paired data, if any.
+
+    Region labels arrive as DATA VARIABLES (monet's ``query_mask`` assigns
+    ``obj[mask_name] = labels``) and are named after the mask that produced
+    them, so the name is not known in advance. Prefer a variable whose name is a
+    MONET mask, otherwise the largest non-scalar string variable — a stored mask
+    *name* is scalar and must not win.
+    """
+    known_masks: set[str] = set()
+    try:
+        from monet.util.mask import GLOBAL_REGION_SETS
+
+        known_masks = {"giorgi", "ipcc_ar6", "glb", *GLOBAL_REGION_SETS}
+    except Exception:  # noqa: BLE001 - mask catalogue is optional metadata
+        known_masks = {"giorgi", "ipcc_ar6", "glb"}
+    string_vars = [
+        str(var)
+        for var in data.data_vars
+        if (data[var].dtype == object or data[var].dtype.kind in ("U", "S")) and data[var].ndim > 0
+    ]
+    for name in string_vars:
+        if name in known_masks:
+            return name
+    return max(string_vars, key=lambda name: data[name].size) if string_vars else None
 
 
 def _compute_grouped(
@@ -268,42 +375,241 @@ def _compute_grouped(
 ) -> Dict[str, Any]:
     """Per-group statistics with sample counts (feature 002 FR-010/SC-003).
 
-    ``group_by`` names a grouping key (``level``, ``band``, ``region``); the
-    corresponding dimension/coordinate is resolved via known aliases. Each
-    group value is computed independently (never silently aggregated across
-    levels) and written as one combined table with a column per group plus a
-    mandatory ``n`` row counting valid obs/model pairs.
-    """
-    import numpy as np
+    ``group_by`` names one or more grouping keys (``level``, ``band``,
+    ``region``, ``lead_day``); each is resolved through known aliases.
 
+    With a single key the output keeps the original flat shape
+    ``{"key=value": {metric: value}}``. With two or more keys the keys are joined
+    into ONE composite label and reduced in a single flox pass, so cost tracks
+    data size rather than group count (feature 003 FR-005/SC-004); the result is
+    nested ``{key1_value: {key2_value: {metric: value, "n": count}}}``.
+
+    ``n`` (valid obs/model pairs) is always reported; a combination with no valid
+    pairs appears with ``n = 0`` and NaN metrics rather than being dropped.
+    """
     keys = [group_by] if isinstance(group_by, str) else list(group_by)
-    if len(keys) != 1:
-        raise ValueError(f"Statistics '{name}': group_by supports one key in v1, got {keys}.")
-    key = str(keys[0])
+    if not keys:
+        raise ValueError(f"Statistics '{name}': group_by requires at least one key.")
     if not isinstance(input_data, xr.Dataset):
         raise ValueError(f"Statistics '{name}': group_by requires an xarray Dataset.")
-    candidates = _GROUP_DIM_ALIASES.get(key, (key,))
-    dim = next((c for c in candidates if c in input_data.dims or c in input_data.coords), None)
-    if dim is None:
-        raise ValueError(f"Statistics '{name}': group_by '{key}' not found (looked for {candidates}).")
-    values = np.unique(input_data[dim].values)
+
+    resolved: list[tuple[str, str]] = []
+    # Region labels arrive as DATA VARIABLES (monet's query_mask assigns
+    # ``obj[name] = labels``), while lead labels are attached as coordinates at
+    # pairing. Grouping must therefore resolve against dims, coords AND data
+    # variables, or a perfectly valid region column looks absent.
+    known = set(input_data.dims) | set(input_data.coords) | set(input_data.data_vars)
+    preferred_region = kwargs.get("region_mask_name")
+    for key in keys:
+        key = str(key)
+        if key == "region":
+            if preferred_region and str(preferred_region) in known:
+                resolved.append((key, str(preferred_region)))
+                continue
+            # The pairing-stage mask and the statistics-stage `region_mask` may
+            # legitimately differ (an AR6 label at pairing, a coarser mask for a
+            # figure). Grouping needs a label that actually exists on the data,
+            # so fall back to the region label variable that is present.
+            present = _region_label_variable(input_data)
+            if present is not None:
+                resolved.append((key, present))
+                continue
+        candidates = _GROUP_DIM_ALIASES.get(key, (key,))
+        dim = next((c for c in candidates if c in known), None)
+        if dim is None:
+            available = sorted(known)
+            hint = ""
+            if key in {"lead_day", "lead_hours"}:
+                # The lead labels come from pairing, not from the source data; say so
+                # rather than letting the user hunt for a missing coordinate.
+                hint = (
+                    " Lead labels are attached at pairing from the matched model record's"
+                    " forecast lead; see contracts/lead-label.md. If this run predates that"
+                    " change, re-run the pairing task."
+                )
+            raise ValueError(
+                f"Statistics '{name}': group_by '{key}' not found (looked for {candidates}). Available dims/coords: {available}.{hint}"
+            )
+        resolved.append((key, dim))
+
+    savename = kwargs.pop("savename", None)
+
+    if len(resolved) == 1:
+        return _compute_grouped_single(name, metrics, input_data, kwargs, resolved[0][0], resolved[0][1], savename)
+
+    return _compute_grouped_multi(name, metrics, input_data, kwargs, resolved, savename)
+
+
+def _select_group(data: xr.Dataset, dim: str, value: Any) -> xr.Dataset:
+    """Subset a dataset to one group value, whatever kind of variable labels it.
+
+    A grouping label may be a dimension coordinate (``level``), a non-dimension
+    coordinate (``lead_day`` over time), or a plain data variable (region labels
+    from ``monet.util.mask.query_mask``). ``sel`` only handles the first, so the
+    others are reduced with a boolean mask — which also drops the now-constant
+    label cleanly.
+    """
+    if dim in data.dims:
+        return data.sel({dim: value})
+    try:
+        mask = data[dim] == value
+    except KeyError as exc:  # pragma: no cover - guarded by the resolver upstream
+        raise ValueError(f"Cannot subset by '{dim}': not a dimension, coordinate, or data variable.") from exc
+    if mask.dims:
+        return data.where(mask, drop=True)
+    # Scalar label: either the whole dataset matches or none of it does.
+    return data if bool(np.asarray(mask.values)) else data.isel({next(iter(data.dims)): slice(0, 0)})
+
+
+def _grouped_sample_count(subset: xr.Dataset, obs_var: str, mod_var: str) -> xr.DataArray:
+    """Count valid obs/model pairs for one group (SC-003)."""
+    if obs_var in subset and mod_var in subset:
+        valid = subset[obs_var].notnull() & subset[mod_var].notnull()
+        total = valid.sum()
+        return xr.DataArray(int(total.compute() if hasattr(total, "compute") else total))
+    return xr.DataArray(0)
+
+
+def _compute_grouped_single(
+    name: str,
+    metrics: List[str],
+    input_data: xr.Dataset,
+    kwargs: Dict[str, Any],
+    key: str,
+    dim: str,
+    savename: str | None,
+) -> Dict[str, Any]:
+    """Original single-key grouped behaviour, unchanged (FR-006)."""
+    import numpy as np
+
     obs_var = kwargs.get("obs_var", "obs")
     mod_var = kwargs.get("mod_var", "mod")
-    savename = kwargs.pop("savename", None)
+    values = np.unique(input_data[dim].values)
     results: Dict[str, Any] = {}
     for value in values:
-        subset = input_data.sel({dim: value})
+        subset = _select_group(input_data, dim, value)
         label = f"{key}={value}"
         group_results = _compute_single(f"{name}_{label}", metrics, subset, dict(kwargs))
-        if obs_var in subset and mod_var in subset:
-            valid = subset[obs_var].notnull() & subset[mod_var].notnull()
-            group_results["n"] = xr.DataArray(int(valid.sum().compute() if hasattr(valid.sum(), "compute") else valid.sum()))
-        else:
-            group_results["n"] = xr.DataArray(0)
+        group_results["n"] = _grouped_sample_count(subset, obs_var, mod_var)
         results[label] = group_results
     if savename:
         _save_combined_statistics(name, results, savename)
     return results
+
+
+def _unique_group_values(values: Any) -> np.ndarray:
+    """Distinct non-null group labels, safe for mixed-type object arrays.
+
+    A region label variable is an *object* array that mixes strings with NaN for
+    points outside every region. ``np.unique`` sorts, and comparing ``str`` with
+    ``float`` raises *'<' not supported between instances of 'float' and 'str'*,
+    which killed every lead-time scorecard on real data. Nulls are dropped here
+    because an unassigned sample is not a group.
+    """
+    array = np.asarray(values)
+    if array.dtype == object:
+        clean = [value for value in array.ravel() if isinstance(value, str) or (value is not None and not (isinstance(value, float) and np.isnan(value)))]
+        return np.asarray(sorted(set(clean), key=lambda value: str(value)), dtype=object) if clean else np.asarray([], dtype=object)
+    if array.dtype.kind == "f":
+        finite = array[np.isfinite(array)]
+        return np.unique(finite)
+    return np.unique(array)
+
+
+def _compute_grouped_multi(
+    name: str,
+    metrics: List[str],
+    input_data: xr.Dataset,
+    kwargs: Dict[str, Any],
+    resolved: list[tuple[str, str]],
+    savename: str | None,
+) -> Dict[str, Any]:
+    """Multi-key grouped statistics in ONE grouped reduction.
+
+    The keys are joined into a composite label so ``compute_grouped_metrics``
+    still performs a single flox-accelerated reduction for every combination
+    (FR-005/SC-004). Derivable metrics come from that pass; any metric needing
+    the raw distribution is computed per combination afterwards, only for the
+    combinations that actually exist.
+    """
+    import numpy as np
+
+    from mdt.tasks.grouped_stats import (
+        build_composite_label,
+        compute_grouped_metrics,
+        format_lead_day_label,
+        split_composite_label,
+        supported_metrics,
+    )
+
+    obs_var = kwargs.get("obs_var", "obs")
+    mod_var = kwargs.get("mod_var", "mod")
+    weights = kwargs.get("weights")
+    weights_name = weights if isinstance(weights, str) else None
+
+    def _display(key: str, value: Any) -> str:
+        """Render a group value the way scorecards need it."""
+        if key == "lead_day":
+            return format_lead_day_label(value)
+        return str(value)
+
+    label = build_composite_label(*(input_data[dim] for _, dim in resolved))
+    derivable, unsupported = supported_metrics(metrics)
+
+    nested: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    present: Dict[tuple[str, ...], str] = {}
+    # The composite label is built from the label variables themselves, so the
+    # split values are the ORIGINAL values (before display formatting).
+    raw_by_display: Dict[tuple[str, ...], tuple[Any, ...]] = {}
+
+    if derivable and obs_var in input_data and mod_var in input_data:
+        grouped = compute_grouped_metrics(input_data, label, [*derivable, "n"], obs_var, mod_var, weights=weights_name)
+        # Map each composite label back onto its nested position.
+        for composite in next(iter(grouped.values()), {}):
+            parts = split_composite_label(composite)
+            display = tuple(_display(key, part) for (key, _), part in zip(resolved, parts, strict=False))
+            present[display] = str(composite)
+            raw_by_display[display] = tuple(parts)
+        for display, composite in present.items():
+            cell = nested.setdefault(display[0], {}).setdefault(display[1], {})
+            for metric, per_group in grouped.items():
+                if composite in per_group:
+                    cell[metric] = per_group[composite]
+
+    # Every combination that appears in the data must be reported, including
+    # those with no valid pairs (n = 0, metrics NaN).
+    observed = []
+    dim_arrays = [_unique_group_values(input_data[dim].values) for _, dim in resolved]
+    for values in _product(dim_arrays):
+        display = tuple(_display(key, value) for (key, _), value in zip(resolved, values, strict=False))
+        observed.append((display, values))
+    for display, values in observed:
+        cell = nested.setdefault(display[0], {}).setdefault(display[1], {})
+        cell.setdefault("n", xr.DataArray(0))
+        for metric in derivable:
+            cell.setdefault(metric, xr.DataArray(float("nan")))
+        if unsupported:
+            subset = input_data
+            for (_, dim), value in zip(resolved, raw_by_display.get(display, values), strict=False):
+                subset = _select_group(subset, dim, value)
+            if obs_var in subset and mod_var in subset:
+                pair_valid = subset[obs_var].notnull() & subset[mod_var].notnull()
+                if bool(pair_valid.any().compute() if hasattr(pair_valid.any(), "compute") else pair_valid.any()):
+                    raw_kwargs = {k: v for k, v in kwargs.items() if k != "savename"}
+                    cell.update(_compute_single(f"{name}_{'_'.join(display)}", unsupported, subset, raw_kwargs))
+            cell["n"] = _grouped_sample_count(subset, obs_var, mod_var)
+
+    if savename:
+        flat = {" / ".join(display): cell for display, _ in observed for cell in [nested[display[0]][display[1]]]}
+        _save_combined_statistics(name, flat, savename)
+    return nested
+
+
+def _product(arrays: list[Any]) -> list[tuple[Any, ...]]:
+    """Cartesian product of the given 1-D arrays, in stable order."""
+    import itertools
+
+    return [tuple(combo) for combo in itertools.product(*arrays)]
 
 
 def _find_metric(module: Any, metric_name: str) -> Any:

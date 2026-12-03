@@ -85,8 +85,11 @@ _invalid_mask = st.one_of(
     st.just(None),
     # Integers
     st.integers(),
-    # Lists
-    st.lists(st.text(), min_size=0, max_size=5),
+    # Lists containing at least one non-string or empty/whitespace item
+    # (a list of non-empty strings is VALID: several masks attach at pairing).
+    st.lists(st.one_of(st.text(), st.integers(), st.none()), min_size=0, max_size=5).filter(
+        lambda items: len(items) == 0 or any(not isinstance(i, str) or not i.strip() for i in items)
+    ),
     # Floats
     st.floats(allow_nan=False, allow_infinity=False),
     # Booleans

@@ -266,8 +266,10 @@ class DAGBuilder:
             if attrs.get("retrieval", True):
                 # Remote data: strip virtual-reference ingestion so the load
                 # downloads actual data, then materialize it to local zarr.
+                from mdt.prep import VIRTUAL_REFERENCE_KWARGS
+
                 kwargs = dict(attrs.get("kwargs") or {})
-                for key in ("use_icechunk", "use_virtualizarr", "virtualizarr_backend", "icechunk_url", "icechunk_repo", "store_path"):
+                for key in VIRTUAL_REFERENCE_KWARGS:
                     kwargs.pop(key, None)
                 kwargs.pop("existing_zarr", None)
                 attrs["kwargs"] = kwargs
@@ -464,6 +466,19 @@ class DAGBuilder:
             # Feature 002: region options may sit at task level (preferred) or
             # inside kwargs (legacy). MONET resolves names -> region lists.
             for key in ("regions", "region_mask"):
+                if key in details and key not in kwargs:
+                    kwargs[key] = details[key]
+            # Feature 003: grouped statistics declare their grouping at task
+            # level (`group_by: [region, lead_day]`). It must reach the task,
+            # otherwise the grouped path is never taken and the request silently
+            # degrades into per-region files that need a `{region}` savename.
+            if "group_by" in details and "group_by" not in kwargs:
+                kwargs["group_by"] = details["group_by"]
+            # METviewer significance: the uncertainty block and the reference
+            # model are task-level options that must reach the statistics task,
+            # or the paired bootstrap is never requested and the scorecard has
+            # no intervals to colour by.
+            for key in ("uncertainty", "compare", "models"):
                 if key in details and key not in kwargs:
                     kwargs[key] = details[key]
             regions = kwargs.get("regions") if kwargs else None

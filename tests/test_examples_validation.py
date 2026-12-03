@@ -218,7 +218,15 @@ def test_short_and_long_verification_share_structure():
     # Statistics: same variables and metrics per task.
     def _metric_map(config):
         return {
-            name: (sorted(details.get("metrics", [])), (details.get("kwargs") or {}).get("obs_var"), (details.get("kwargs") or {}).get("mod_var"))
+            name: (
+                sorted(details.get("metrics", [])),
+                (details.get("kwargs") or {}).get("obs_var"),
+                (details.get("kwargs") or {}).get("mod_var"),
+                # Grouping is part of the definition: a region x forecast-day
+                # task is a different computation from a region-only one, and
+                # the lead scorecard consumes its output shape.
+                sorted(details.get("group_by") or []) if not isinstance(details.get("group_by"), str) else [details.get("group_by")],
+            )
             for name, details in (config.config.get("statistics") or {}).items()
         }
 
@@ -229,3 +237,105 @@ def test_short_and_long_verification_share_structure():
         return {name: details.get("type") for name, details in (config.config.get("plots") or {}).items()}
 
     assert _plot_types(short_config) == _plot_types(long_config)
+
+
+def _multi_model_pairings(config) -> dict[str, list[str]]:
+    """Pairings that compare more than one model (the head-to-head candidates)."""
+    pairings = config.config.get("pairing") or {}
+    result: dict[str, list[str]] = {}
+    for name, details in pairings.items():
+        sources = details.get("sources") or ([details["source"]] if details.get("source") else [])
+        if len(sources) > 1:
+            result[name] = [str(source) for source in sources]
+    return result
+
+
+def _source_leads(kwargs: dict) -> list | None:
+    """Forecast leads a model source requests, across both declaration styles.
+
+    Local GRIB sources select leads with ``sel: {lead_time: [...]}`` while remote
+    readers take a top-level ``lead_time``; both mean the same thing, so the
+    invariant check must normalize them or it compares apples with nothing.
+    """
+    if isinstance(kwargs.get("lead_time"), list):
+        return list(kwargs["lead_time"])
+    sel = kwargs.get("sel") or {}
+    if isinstance(sel.get("lead_time"), list):
+        return list(sel["lead_time"])
+    return None
+
+
+def _pairing_lead_sets(config) -> dict[str, dict[str, list]]:
+    """``{pairing: {source: leads}}`` for pairings that compare several models."""
+    data = config.config.get("data") or {}
+    result: dict[str, dict[str, list]] = {}
+    for pairing, sources in _multi_model_pairings(config).items():
+        sets = {}
+        for source in sources:
+            leads = _source_leads(data.get(source, {}).get("kwargs") or {})
+            if leads is not None:
+                sets[source] = leads
+        if sets:
+            result[pairing] = sets
+    return result
+
+
+def test_head_to_head_models_share_lead_sampling():
+    """Models compared head-to-head must cover the same forecast leads.
+
+    Regression: the GEFS control member kept 6-hourly leads (all forecast day 0)
+    while GCAFS spanned days 0-5. A differencing figure joins cells on the lead
+    axis, so mismatched lead sets silently drop every non-overlapping cell and
+    the comparison collapses to whichever leads happen to coincide.
+
+    Sampling differences between configs are allowed; this checks a *capability*
+    invariant inside each config: within one multi-model pairing, every model
+    uses the same lead set.
+    """
+    for filename in (SHORT_VERIFY, LONG_VERIFY):
+        config, _ = _verification_dag(filename)
+        pairings = _pairing_lead_sets(config)
+        assert pairings, f"{filename}: expected lead-sampled models behind a multi-model pairing"
+        for pairing, lead_sets in pairings.items():
+            distinct = {tuple(sorted(leads)) for leads in lead_sets.values()}
+            assert len(distinct) == 1, f"{filename}: pairing '{pairing}' compares models with different lead sets: {lead_sets}"
+
+
+def _sources_behind_lead_figures(config) -> dict[str, list]:
+    """Model sources that feed a figure whose x axis is the forecast day."""
+    plots = config.config.get("plots") or {}
+    statistics = config.config.get("statistics") or {}
+    pairings = config.config.get("pairing") or {}
+    data = config.config.get("data") or {}
+
+    sources: dict[str, list] = {}
+    for details in plots.values():
+        if (details.get("kwargs") or {}).get("x") != "lead_day":
+            continue
+        inputs = details.get("input")
+        for task in inputs if isinstance(inputs, list) else [inputs]:
+            pair_name = (statistics.get(task) or {}).get("input")
+            pairing = pairings.get(pair_name) or {}
+            for source in pairing.get("sources") or [pairing.get("source")]:
+                if not source:
+                    continue
+                leads = _source_leads(data.get(str(source), {}).get("kwargs") or {})
+                if leads is not None:
+                    sources[str(source)] = leads
+    return sources
+
+
+def test_lead_figures_have_multiple_forecast_days():
+    """A lead-axis figure needs every model behind it to span several days.
+
+    A lead axis covering one day renders as a degenerate figure, so the
+    configurations that request one must actually sample more than one day.
+    """
+    for filename in (SHORT_VERIFY, LONG_VERIFY):
+        config, _ = _verification_dag(filename)
+        sources = _sources_behind_lead_figures(config)
+        if not sources:
+            continue
+        for source, leads in sources.items():
+            days = {int(lead) // 24 for lead in leads}
+            assert len(days) > 1, f"{filename}: source '{source}' samples one forecast day ({sorted(days)}) but a lead figure is requested"

@@ -90,6 +90,203 @@ def _drop_duplicate_time_entries(
     return data
 
 
+def _lead_day_from_hours(hours: float) -> int:
+    """Whole-day bin for a forecast lead, using round-half-up (data-model.md §1).
+
+    A 12-hour lead bins to Day 1, a 36-hour lead to Day 2. With daily leads the
+    rule is exact; it only matters for sub-daily leads, where stating the rule is
+    what keeps reports reproducible.
+
+    Parameters
+    ----------
+    hours : float
+        Forecast lead in hours.
+
+    Returns
+    -------
+    int
+        Whole-day bin.
+    """
+    return int(np.floor(float(hours) / 24.0 + 0.5))
+
+
+def _source_lead_coordinate(
+    data: Union[xr.Dataset, xr.DataArray],
+) -> tuple[str | None, str | None]:
+    """Locate canonical lead and reference-time coordinates on a source dataset.
+
+    Format-agnostic by construction (FR-014): MDT's loaders canonicalise forecast
+    roles for *any* xarray-readable source (``time_axis`` declaration, CF
+    ``standard_name``, or known aliases), so this only looks for the canonical
+    names plus the common spellings a reader may leave behind.
+
+    Parameters
+    ----------
+    data
+        Model dataset about to be paired.
+
+    Returns
+    -------
+    tuple
+        ``(lead_name, reference_name)``, each ``None`` when absent.
+    """
+    if not isinstance(data, xr.Dataset):
+        return None, None
+    lead_name = next((n for n in ("lead_time", "lead_hours", "forecast_period", "step") if n in data.variables), None)
+    reference_name = next((n for n in ("forecast_reference_time", "reference_time") if n in data.variables), None)
+    return lead_name, reference_name
+
+
+def _lead_partitions(
+    source: Union[xr.Dataset, xr.DataArray],
+) -> Optional[list]:
+    """Split a multi-cycle forecast source into per-lead subsets.
+
+    Overlapping cycles produce a *repeating* valid-time axis: with daily leads, a
+    24 h lead from one cycle lands on the same valid time as the 0 h lead of the
+    next. Monet's pairing resolves the nearest model time with
+    ``sel(method="nearest")``, which pandas rejects on a non-unique index.
+
+    Within a single lead the valid times are unique again, so splitting by lead
+    keeps every sample (unlike dropping duplicates, which would quietly bias the
+    sample towards short leads) and is what the lead-time statistics need anyway.
+
+    Parameters
+    ----------
+    source
+        Model dataset about to be paired.
+
+    Returns
+    -------
+    list of xarray.Dataset or None
+        One dataset per lead value, or ``None`` when the source has a unique
+        valid-time index (nothing to split) or carries no lead coordinate.
+    """
+    if not isinstance(source, xr.Dataset) or "time" not in source.coords:
+        return None
+    lead_name, _reference_name = _source_lead_coordinate(source)
+    if lead_name is None:
+        return None
+    time_index = source.indexes.get("time")
+    if time_index is None or time_index.is_unique:
+        return None
+    lead = source[lead_name]
+    if lead.dims != ("time",) or lead.size != time_index.size:
+        return None
+
+    values = np.atleast_1d(lead.values)
+    partitions: list = []
+    for value in sorted({v for v in values.tolist()}):
+        mask = values == value
+        if not mask.any():
+            continue
+        subset = source.isel({"time": mask})
+        subset_index = subset.indexes.get("time")
+        # A lead group only helps when it actually removes the duplicates.
+        if subset_index is not None and subset_index.is_unique:
+            partitions.append(subset)
+    return partitions if len(partitions) > 1 else None
+
+
+def _attach_lead_labels(
+    paired: Union[xr.Dataset, xr.DataArray],
+    source: Union[xr.Dataset, xr.DataArray],
+    matched_index: np.ndarray,
+    name: str,
+) -> Union[xr.Dataset, xr.DataArray]:
+    """Attach the matched model record's forecast lead to every paired sample.
+
+    Pairing re-indexes onto observation times, so the lead of the record actually
+    used cannot be recovered afterwards (research R1). ``matched_index`` is the
+    nearest-match index computed for the time tolerance; it selects the model
+    record whose lead describes this sample.
+
+    Adds, on the paired sample axis:
+
+    ``lead_hours``
+        Exact lead of the matched record, in hours.
+    ``lead_day``
+        Whole-day bin (round-half-up, :func:`_lead_day_from_hours`).
+    ``forecast_reference_time``
+        Cycle the matched record belongs to, when the source provides it.
+
+    When the source carries no lead information nothing is added and the absence
+    is recorded in ``attrs['mdt_pairing']`` — labels are never fabricated
+    (contracts/lead-label.md).
+    """
+    import json
+
+    if not isinstance(paired, xr.Dataset) or "time" not in paired.dims:
+        return paired
+
+    lead_name, reference_name = _source_lead_coordinate(source)
+    if lead_name is None and reference_name is not None and isinstance(source, xr.Dataset):
+        # Derive leads from the reference time when the source has one but no
+        # explicit lead coordinate.
+        if "time" in source.coords and source["time"].dims == ("time",):
+            derived = pd.DatetimeIndex(source["time"].values) - pd.DatetimeIndex(source[reference_name].values)
+            source = source.assign_coords(lead_time=("time", derived.values))
+            lead_name = "lead_time"
+
+    if lead_name is None:
+        try:
+            meta = json.loads(paired.attrs.get("mdt_pairing", "{}"))
+        except (TypeError, ValueError):
+            meta = {}
+        meta["lead_labels"] = "unavailable"
+        paired.attrs["mdt_pairing"] = json.dumps(meta)
+        logger.info("Pairing '%s': source carries no forecast lead information; no lead labels attached.", name)
+        return paired
+
+    lead_values = np.atleast_1d(np.asarray(source[lead_name].values))
+    # ``matched_index`` indexes the SOURCE's own time axis (the caller passes
+    # nearest-neighbour positions in that axis), not the paired sample axis:
+    # many observation times legitimately map onto one model record. Comparing
+    # the lead coordinate against the sample count therefore dropped the labels
+    # on every asymmetric run, which is why `lead_day` was missing downstream.
+    source_length = source.sizes.get("time") if isinstance(source, xr.Dataset) and "time" in source.sizes else None
+    expected = source_length if source_length is not None else matched_index.size
+    if lead_values.size > 1 and lead_values.size != expected:
+        logger.warning(
+            "Pairing '%s': lead coordinate length (%d) does not match the source time axis (%d); skipping lead labels.",
+            name,
+            lead_values.size,
+            expected,
+        )
+        return paired
+
+    # Normalise to hours whether the source uses timedeltas or plain numbers.
+    if np.issubdtype(lead_values.dtype, np.timedelta64):
+        hours = lead_values.astype("timedelta64[s]").astype(float) / 3600.0
+    else:
+        hours = lead_values.astype(float)
+    if hours.size == 1:
+        hours = np.repeat(hours, matched_index.size)
+
+    selected_hours = hours[matched_index]
+    paired = paired.assign_coords(
+        lead_hours=("time", selected_hours.astype(float)),
+        lead_day=("time", np.array([_lead_day_from_hours(h) for h in selected_hours], dtype=int)),
+    )
+
+    if reference_name is not None and reference_name in source:
+        reference_values = np.atleast_1d(np.asarray(source[reference_name].values))
+        if reference_values.size == 1:
+            reference_values = np.repeat(reference_values, matched_index.size)
+        if reference_values.size == expected:
+            paired = paired.assign_coords(
+                forecast_reference_time=("time", reference_values[matched_index].astype("datetime64[ns]"))
+            )
+
+    logger.info(
+        "Pairing '%s': attached lead labels from '%s' (leads %s h).",
+        name,
+        lead_name,
+        sorted({float(h) for h in selected_hours}),
+    )
+    return paired
+
+
 def _apply_time_tolerance(
     paired: Union[xr.Dataset, xr.DataArray],
     model_times: pd.DatetimeIndex,
@@ -135,7 +332,7 @@ def pair_data(
     source_data: Union[xr.Dataset, xr.DataArray, Dict[str, Union[xr.Dataset, xr.DataArray]]],
     target_data: Union[xr.Dataset, xr.DataArray],
     kwargs: Dict[str, Any],
-    mask: Optional[str] = None,
+    mask: Optional[Union[str, list]] = None,
 ) -> Union[xr.Dataset, xr.DataArray]:
     """
     Dynamically pair two datasets using monet.
@@ -152,10 +349,10 @@ def pair_data(
         The target data object or grid (typically observations).
     kwargs : dict
         Additional keyword arguments for the pairing function (e.g., 'interp_time', 'suffix').
-    mask : str, optional
-        Name of a geographic region mask to apply after pairing. When provided,
-        ``monet.util.mask.query_mask`` is called to add a region label variable
-        to the paired dataset. Default is None (no masking).
+    mask : str or list of str, optional
+        Name(s) of geographic region masks to apply after pairing. Each name is
+        passed to ``monet.util.mask.query_mask``, adding one region label
+        variable per mask to the paired dataset. Default is None (no masking).
 
     Returns
     -------
@@ -219,6 +416,40 @@ def pair_data(
     source_data = to_xarray(source_data)
     target_data = to_xarray(target_data)
 
+    # Daily leads sampled from several cycles repeat valid times (cycle 1 +
+    # 24 h coincides with cycle 2 + 0 h). Monet selects the nearest model time,
+    # and pandas refuses that on a non-unique index, so pair per lead group
+    # instead: within one lead the valid times are unique, every sample survives,
+    # and each part attaches its own lead labels.
+    partitions = _lead_partitions(source_data)
+    if partitions is not None:
+        logger.info(
+            "Pairing '%s': model valid times repeat across cycles; pairing %d lead groups separately.",
+            name,
+            len(partitions),
+        )
+        parts = [
+            pair_data(
+                name,
+                method,
+                part,
+                target_data,
+                {
+                    **kwargs,
+                    "materialize": materialize,
+                    "time_tolerance": time_tolerance,
+                    "reference_role": reference_role,
+                    "reference_source": reference_source,
+                },
+                mask=mask,
+            )
+            for part in partitions
+        ]
+        combined_parts = xr.concat(parts, dim="time")
+        if isinstance(combined_parts, xr.Dataset):
+            combined_parts = combined_parts.sortby("time")
+        return cast(Union[xr.Dataset, xr.DataArray], combined_parts)
+
     import monet
 
     try:
@@ -258,17 +489,38 @@ def pair_data(
         paired_data = to_xarray(paired_data)
         paired_data = _harmonize_spatial_coordinates(paired_data)
 
+        # Feature 003 (contracts/lead-label.md): carry the matched record's
+        # forecast lead onto each sample. The nearest-time index is computed here
+        # so it is available for labelling even when no tolerance is configured.
+        model_time_index = pd.DatetimeIndex(source_xr["time"].values) if "time" in source_xr.coords else pd.DatetimeIndex([])
+        if isinstance(paired_data, xr.Dataset) and "time" in paired_data.dims and len(model_time_index) > 0:
+            obs_times = pd.DatetimeIndex(paired_data["time"].values)
+            ordered = model_time_index.sort_values()
+            matched = ordered.get_indexer(obs_times, method="nearest")
+            # get_indexer may return -1 for NaT; clamp so indexing stays valid.
+            matched = np.where(matched < 0, 0, matched)
+            if len(ordered) != len(model_time_index):
+                # Re-map the sorted positions back onto the source's own order.
+                order = np.argsort(model_time_index.values, kind="stable")
+                matched = order[matched]
+            paired_data = _attach_lead_labels(paired_data, source_xr, matched, name)
+
         if time_tolerance is not None:
-            model_time_index = pd.DatetimeIndex(source_xr["time"].values) if "time" in source_xr.coords else pd.DatetimeIndex([])
             paired_data = _apply_time_tolerance(paired_data, model_time_index, time_tolerance, name)
 
-        # Apply region mask if configured
+        # Apply region mask(s) if configured. A list attaches several region
+        # sets in ONE pass over the paired coordinates: downstream tasks that
+        # group by a different set (e.g. coarse zonal bands for a lead
+        # scorecard) then find their label already present instead of each
+        # re-rasterizing a mask over the full grid — minutes per task.
         if mask is not None:
+            masks = [mask] if isinstance(mask, str) else list(mask)
             try:
                 from monet.util.mask import query_mask
 
-                paired_data = query_mask(paired_data, mask)
-                logger.info("Applied region mask '%s' to paired data '%s'", mask, name)
+                for mask_name in masks:
+                    paired_data = query_mask(paired_data, mask_name)
+                    logger.info("Applied region mask '%s' to paired data '%s'", mask_name, name)
             except Exception as e:
                 logger.error("Failed to apply mask '%s' to '%s': %s", mask, name, e)
                 raise

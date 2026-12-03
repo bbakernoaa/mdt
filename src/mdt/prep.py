@@ -251,6 +251,24 @@ def is_local_source(config: "ConfigParser", name: str) -> bool:
     return bool(kwargs.get("files")) or details.get("existing", False) or details.get("bypass_load", False)
 
 
+#: Load kwargs that select *where/how* a store is read.
+#:
+#: ``build_prep`` strips these from remote sources so the prep load downloads
+#: real data instead of building virtual references. The compute stage must
+#: strip them too (see ``DaskEngine.execute``), otherwise a stale
+#: ``use_icechunk``/``icechunk_url`` from ``zarr_store`` survives alongside the
+#: prep-resolved ``store_path`` and the load tries to open an icechunk
+#: repository that prep never created.
+VIRTUAL_REFERENCE_KWARGS = (
+    "use_icechunk",
+    "use_virtualizarr",
+    "virtualizarr_backend",
+    "icechunk_url",
+    "icechunk_repo",
+    "store_path",
+)
+
+
 def store_for_dataset(config: "ConfigParser", name: str) -> tuple[str, str]:
     """Resolve (store_path, backend) for a dataset.
 

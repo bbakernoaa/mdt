@@ -220,13 +220,20 @@ class DaskEngine(Engine):
             # Fixed allocation (FR-009): verify prepared caches before any
             # submission; strip retrieval options and point every load at its
             # prepared store so no code path can attempt a download.
-            from mdt.prep import check_caches, store_for_dataset
+            from mdt.prep import VIRTUAL_REFERENCE_KWARGS, check_caches, store_for_dataset
 
             check_caches(self.config, self.dag)
             for _, node_data in self.dag.nodes(data=True):
                 if node_data.get("task_type") == "load_data":
                     kwargs = dict(node_data.get("kwargs") or {})
                     for key in _RETRIEVAL_KWARGS:
+                        kwargs.pop(key, None)
+                    # Drop any store selection inherited from `zarr_store` before
+                    # applying the prep-resolved one. Prep materializes REMOTE
+                    # sources as plain zarr `<name>_prep.zarr`, so a leftover
+                    # `use_icechunk: true` would send the load after a repository
+                    # that was never written.
+                    for key in VIRTUAL_REFERENCE_KWARGS:
                         kwargs.pop(key, None)
                     store_path, backend = store_for_dataset(self.config, node_data["name"])
                     kwargs["existing_zarr"] = True

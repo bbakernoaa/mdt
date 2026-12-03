@@ -97,6 +97,24 @@ def to_xarray(obj: Any) -> Union[xr.Dataset, xr.DataArray]:
     raise TypeError(f"MDT workflows require xarray objects; cannot convert {type(obj).__name__}.")
 
 
+def resolve_model_role(
+    data: xr.Dataset,
+    name: str,
+    model_dim: str | None = "model",
+) -> str:
+    """Return the field that actually holds a model's values for *name*.
+
+    The ``<name>_model`` convention is monet's: :func:`monet.util.combinetool.pair`
+    keeps the observation under its original name and renames the model side.
+    Resolving that role therefore delegates upstream rather than re-implementing
+    the convention here; this wrapper only fixes the model-dimension default MDT
+    uses. See :func:`monet.util.combinetool.resolve_model_field`.
+    """
+    from monet.util.combinetool import resolve_model_field
+
+    return resolve_model_field(data, name, model_dim=model_dim or "model")
+
+
 def discover_spatial_dims(
     obj: Union[xr.DataArray, xr.Dataset, List[str], str],
     dims: Optional[List[str]] = None,
