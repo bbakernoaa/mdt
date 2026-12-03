@@ -74,59 +74,28 @@ data:
   gcafs_met:
     type: "gefs"
     kwargs:
-      # Feature 003: DAILY leads so forecast-lead scorecards have a real axis:
-      # 183 days x 6 daily leads = 1098 files.
+      # ALL forecast hours: f000-f120 every 3 h (41 leads x 183 days = 7503
+      # files). Daily-only leads from 12z cycles would verify every sample at
+      # 12 UTC, aliasing the diurnal cycle into a constant offset; with all
+      # 3-hourly leads each forecast DAY spans every hour of the day, so the
+      # diurnal error figure measures the real cycle.
       #
-      # CYCLE SYMMETRY: 12z only, because the GEFS control member is fetched one
-      # cycle at a time and the head-to-head must compare LIKE WITH LIKE. If
-      # GCAFS contributed both 00z and 12z, its per-lead scores would average
-      # twice as many valid times as GEFS's and the comparison would confound
-      # model skill with sampling. The trade-off is that every daily lead then
-      # verifies at 12 UTC, so a diurnal bias appears as a lead-independent
-      # offset; add a matching second cycle to BOTH models to resolve it.
+      # CYCLE SYMMETRY: 12z only on BOTH models, so the head-to-head compares
+      # LIKE WITH LIKE ( equal valid times per lead). Add a matching second
+      # cycle to both models for init-hour sensitivity.
       files:
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f024.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f048.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f072.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f096.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f120.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
       filters:
         shortName: ["TMP", "DPT", "UGRD", "VGRD", "PRES", "RH"]
         # 105 = 2 m above ground, 103 = 10 m above ground, 1 = surface.
         typeOfFirstFixedSurface: [103, 105, 1]
       sel:
-        lead_time: [0, 24, 48, 72, 96, 120]
+        lead_time: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120]
       # Feature 003 needs a real forecast axis on BOTH models. GRIB messages
       # expose the forecast roles as `leadTime` / `refDate` (grib2io's spellings,
       # with no CF standard_name), so the roles are declared here rather than
@@ -195,9 +164,9 @@ data:
       product: "gec00.tHHz.pgrb2s.0p25"
       hour: 12
       dates: ["2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17", "2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-22", "2026-05-23", "2026-05-24", "2026-05-25", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19", "2026-06-20", "2026-06-21", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-18", "2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-25", "2026-07-26", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31", "2026-08-01", "2026-08-02", "2026-08-03", "2026-08-04", "2026-08-05", "2026-08-06", "2026-08-07", "2026-08-08", "2026-08-09", "2026-08-10", "2026-08-11", "2026-08-12", "2026-08-13", "2026-08-14", "2026-08-15", "2026-08-16", "2026-08-17", "2026-08-18", "2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25", "2026-08-26", "2026-08-27", "2026-08-28", "2026-08-29", "2026-08-30", "2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04", "2026-09-05", "2026-09-06", "2026-09-07", "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-12", "2026-09-13", "2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17", "2026-09-18", "2026-09-19", "2026-09-20", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24", "2026-09-25", "2026-09-26", "2026-09-27", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-10", "2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17", "2026-10-18", "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31"]
-      # Daily leads must MATCH gcafs_met above, otherwise the lead comparison
-      # only overlaps at Day 0 and silently loses the axis it exists to show.
-      lead_time: [0, 24, 48, 72, 96, 120]
+      # ALL 3-hourly leads, MATCHING gcafs_met above, so every valid time has
+      # both models and the lead axis spans the full diurnal cycle.
+      lead_time: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120]
       source: aws
       filters:
         shortName: ["TMP", "DPT", "UGRD", "VGRD", "PRES", "RH"]
@@ -766,8 +735,9 @@ plots:
       title: "T2m distributions: obs vs models"
       savename: "gcafs_verify_kde_temp_{region}.png"
   # Diurnal error: hour-of-day x forecast-day bias, one figure per model.
-  # With 12z-only cycles every lead verifies at one UTC hour per day — this
-  # figure SHOWS that sampling honestly instead of hiding it.
+  # With ALL 3-hourly leads each forecast day covers every UTC hour, so this
+  # measures the genuine diurnal error cycle (daily-only 12z leads would
+  # alias it into a single hour).
   diurnal_temp:
     input: "pair_met_multi"
     type: "diurnal_error"
@@ -1004,7 +974,7 @@ execution:
     python: /gpfs/f6/bil-fire3/world-shared/python/envs/mdt/bin/python
   prep_allocation:
     cpus: 4
-    walltime: "02:00:00"
+    walltime: "12:00:00"
     account: bil-fire3
     partition: dtn_f5_f6
     slurm_cluster: es
