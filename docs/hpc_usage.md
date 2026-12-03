@@ -75,7 +75,7 @@ If no `cluster` is specified for a task, it uses the `default_cluster` defined i
 
 ## Gaea C6 Data Transfer Nodes (DTNs)
 
-See `docs/examples/gefs_aeronet_gaea_dtn.yaml` for a complete working example. Key platform specifics:
+See `docs/examples/gefs_aeronet_gaea_jobqueue.yaml` for a complete working example (dynamic dask-jobqueue workers; the fixed-allocation twin is `gefs_aeronet_gaea.yaml`). Key platform specifics:
 
 - DTNs are reached through the SLURM federation cluster `es`, partition `dtn_f5_f6`, QoS `dtn`. Use `job_extra_directives: ["-M es", "--qos=dtn", "--constraint=f6"]` to land on the DTNs with `/gpfs/f6` mounted.
 - The `dtn` QoS allows at most **4 CPUs per job** (`MaxTRESPerJob`) and 50 CPUs per user (`MaxTRESPU`). Larger jobs pend forever with `QOSMaxCpuPerJobLimit` and deadlock the workflow. Scale by submitting more small worker jobs (`workers: N` with `cores: 4`), not bigger ones.
@@ -83,21 +83,21 @@ See `docs/examples/gefs_aeronet_gaea_dtn.yaml` for a complete working example. K
 
 ## Two-Stage Workflow: Prep + Fixed Allocation
 
-For NOAA-style fixed compute allocations (a set block of nodes/CPUs, often network-isolated), MDT supports a two-stage path. Complete example: `docs/examples/gefs_aeronet_gaea_prep.yaml`.
+For NOAA-style fixed compute allocations (a set block of nodes/CPUs, often network-isolated), MDT supports a two-stage path. Complete example: `docs/examples/gefs_aeronet_gaea.yaml`.
 
 ### Stage 1 — Prepare data (`mdt prep`)
 
 Run where external data access exists (a DTN or service node), either interactively:
 
 ```bash
-mdt prep docs/examples/gefs_aeronet_gaea_prep.yaml
+mdt prep docs/examples/gefs_aeronet_gaea.yaml
 ```
 
 or as a batch job on a DTN (sized from `execution.prep_allocation`; the Gaea
 example defaults to the dtn QoS 4-CPU/job cap):
 
 ```bash
-mdt script docs/examples/gefs_aeronet_gaea_prep.yaml --stage prep -o run_prep.slurm
+mdt script docs/examples/gefs_aeronet_gaea.yaml --stage prep -o run_prep.slurm
 sbatch run_prep.slurm
 ```
 
@@ -114,7 +114,7 @@ sbatch run_prep.slurm
 Generate and submit the allocation script:
 
 ```bash
-mdt script docs/examples/gefs_aeronet_gaea_prep.yaml --stage compute -o run_analysis.slurm
+mdt script docs/examples/gefs_aeronet_gaea.yaml --stage compute -o run_analysis.slurm
 sbatch run_analysis.slurm
 ```
 
@@ -130,7 +130,7 @@ Interactive smoke test on Gaea C6:
 ```bash
 salloc -M c6 -p batch -A bil-fire3 -N 1 --ntasks=4 --cpus-per-task=8 -t 00:30:00
 srun -n 4 /gpfs/f6/bil-fire3/world-shared/python/envs/mdt/bin/python \
-     -m mdt.allocation docs/examples/gefs_aeronet_gaea_prep.yaml
+     -m mdt.allocation docs/examples/gefs_aeronet_gaea.yaml
 ```
 
 Notes:

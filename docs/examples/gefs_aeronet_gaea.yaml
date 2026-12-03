@@ -1,8 +1,10 @@
 # Two-stage GEFS + GCAFS vs AERONET workflow for Gaea C6 fixed allocations
-# (feature 001-prep-fixed-allocation).
+# (feature 001-prep-fixed-allocation). RECOMMENDED default for Gaea.
+# Elastic dask-jobqueue variant (dynamic sbatch workers, no fixed block):
+# docs/examples/gefs_aeronet_gaea_jobqueue.yaml — same data/pairing/plots.
 #
 # Stage 1 - PREP (run where data access exists, e.g. a DTN or login node):
-#   mdt prep docs/examples/gefs_aeronet_gaea_prep.yaml
+#   mdt prep docs/examples/gefs_aeronet_gaea.yaml
 #   Retrieves/prepares every dataset to local icechunk/zarr stores with
 #   completeness manifests. Idempotent: reruns reuse complete stores.
 #   Prep always runs on local workers at the launch point, so it works
@@ -10,7 +12,7 @@
 #   launching it as a batch job).
 #
 # Stage 2 - COMPUTE (inside a fixed SLURM allocation, network-isolated OK):
-#   mdt script docs/examples/gefs_aeronet_gaea_prep.yaml -o run_analysis.slurm
+#   mdt script docs/examples/gefs_aeronet_gaea.yaml -o run_analysis.slurm
 #   sbatch run_analysis.slurm
 #   The script requests the allocation below and bootstraps scheduler +
 #   client + workers across the allocated tasks via SLURMRunner
@@ -20,7 +22,7 @@
 # Interactive smoke test:
 #   salloc -M c6 -p batch -A bil-fire3 -N 1 --ntasks=4 --cpus-per-task=8 -t 00:30:00
 #   srun -n 4 /gpfs/f6/bil-fire3/world-shared/python/envs/mdt/bin/python \
-#        -m mdt.allocation docs/examples/gefs_aeronet_gaea_prep.yaml
+#        -m mdt.allocation docs/examples/gefs_aeronet_gaea.yaml
 
 data:
   gefs_model:

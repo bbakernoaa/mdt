@@ -1,9 +1,16 @@
 # GEFS + GCAFS vs AERONET comparison on Gaea C6 via SLURM + Dask, using the
-# plain 'dask' orchestrator (no Prefect server/SQLite state).
+# plain 'dask' orchestrator (no Prefect server/SQLite state) with DYNAMIC
+# dask-jobqueue worker jobs: retrieval on DTNs, compute on C6.
+#
+# This is the elastic-jobqueue variant. For a FIXED allocation (NOAA-style
+# node block, network-isolated compute, zero extra sbatch submissions) use
+# the two-stage twin instead: docs/examples/gefs_aeronet_gaea.yaml
+# (mdt prep + mdt script). Same data/pairing/plots; only the execution
+# topology differs.
 #
 # Launch from a C6 login node (gaea61-66):
 #   PREFECT_HOME is NOT needed for the dask orchestrator.
-#   mdt run docs/examples/gefs_aeronet_gaea_dtn.yaml
+#   mdt run docs/examples/gefs_aeronet_gaea_jobqueue.yaml
 #
 # Topology / data flow:
 # - RETRIEVAL (remote GEFS/AERONET downloads, GRIB scans) runs on DTN worker
