@@ -42,7 +42,8 @@ data:
   gcafs_model:
     type: "gefs"
     kwargs:
-      files: /gpfs/f6/bil-fire3/scratch/Barry.Baker/tmp/gefs*/12/chem/pgrb2ap25/*.grib2
+      # GCAFS output lives on world-shared (scratch copy removed 2026-11).
+      files: /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.2026050*/12/model/atmos/master/gcafs.t12z.master.f*.grib2
       filters:
         typeOfFirstFixedSurface: 10 # Entire atmosphere aerosol variables
         shortName: "totAOD550"

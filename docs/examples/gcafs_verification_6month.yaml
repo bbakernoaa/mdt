@@ -84,12 +84,12 @@ data:
       # LIKE WITH LIKE ( equal valid times per lead). Add a matching second
       # cycle to both models for init-hour sensitivity.
       files:
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.sflux.f*.grib2
       filters:
         shortName: ["TMP", "DPT", "UGRD", "VGRD", "PRES", "RH"]
         # 105 = 2 m above ground, 103 = 10 m above ground, 1 = surface.
@@ -120,18 +120,18 @@ data:
     type: "gefs"
     kwargs:
       files:
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
-        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202605[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202606[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202607[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202608[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202609[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f000.grib2
+        - /gpfs/f6/bil-fire3/world-shared/Barry.Baker/gcafs/gcafs.202610[0-3][0-9]/12/model/atmos/master/gcafs.t12z.master.f006.grib2
       filters:
         shortName: ["tot_pm25_param193"]
         typeOfFirstFixedSurface: 1
