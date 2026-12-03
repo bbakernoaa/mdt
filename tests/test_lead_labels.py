@@ -72,7 +72,7 @@ def _points_obs(times, lat=41.0, lon=-73.5):
 
 @pytest.fixture(autouse=True)
 def _no_esmf(monkeypatch):
-    """Pair with a trivial nearest-neighbour stand-in (no ESMF dependency)."""
+    """Pair with a trivial nearest-neighbour stand-in (no regridder dependency)."""
 
     def fake_pair(source, target, method="nearest", **kwargs):
         # Regridded model values are irrelevant here; keep the time axis intact
