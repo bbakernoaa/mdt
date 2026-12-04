@@ -37,7 +37,9 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 #: Plot types routed to this module instead of the generic monet-plots dispatch.
-VERIFICATION_PLOT_TYPES = frozenset({"scorecard", "ridgeline", "radar", "performance", "statsmap", "metviewer", "soccer", "temporal_scorecard", "spatial_comparison"})
+VERIFICATION_PLOT_TYPES = frozenset(
+    {"scorecard", "ridgeline", "radar", "performance", "statsmap", "metviewer", "soccer", "temporal_scorecard", "spatial_comparison"}
+)
 
 #: Default metric for a scorecard when the config does not name one.
 DEFAULT_SCORECARD_METRIC = "rmse"
@@ -108,7 +110,8 @@ def _metviewer_tiers(
     """
     from monet_plots.verification_frames import infer_scorecard_axes
 
-    return infer_scorecard_axes(table, x=x_col, y=y_col)
+    axes: tuple[str, str, list[str], list[str]] = infer_scorecard_axes(table, x=x_col, y=y_col)
+    return axes
 
 
 def _metviewer_style_axes(
@@ -126,7 +129,7 @@ def _metviewer_style_axes(
     """
     from monet_plots.verification_frames import infer_scorecard_axes
 
-    return infer_scorecard_axes(
+    axes: tuple[str, str, List[str], List[str]] = infer_scorecard_axes(
         frame,
         x=x_col,
         y=y_col,
@@ -134,6 +137,7 @@ def _metviewer_style_axes(
         col_groups=col_groups,
         require_model_tier=True,
     )
+    return axes
 
 
 def _savename(kwargs: Mapping[str, Any], name: str, default_suffix: str = ".png") -> str:
@@ -272,8 +276,7 @@ def paired_frame(
     if obs == mod:
         # Nothing model-indexed exists to read: refuse rather than report zeros.
         raise ValueError(
-            f"Observed and model roles both resolve to {obs!r}; cannot verify a field against itself. "
-            f"Available: {sorted(map(str, data.data_vars))}"
+            f"Observed and model roles both resolve to {obs!r}; cannot verify a field against itself. Available: {sorted(map(str, data.data_vars))}"
         )
 
     # Broadcast both sides onto a common grid first. With multi-model pairing
@@ -523,7 +526,8 @@ def scale_rows_for_display(
     """
     from monet_plots.verification_frames import scale_values_per_group
 
-    return scale_values_per_group(frame, list(group_cols), value_col=value_col)
+    scaled: tuple[pd.Series, pd.Series] = scale_values_per_group(frame, list(group_cols), value_col=value_col)
+    return scaled
 
 
 def scorecard_low_sample_mask(frame: pd.DataFrame, min_n: float) -> pd.Series:
@@ -535,7 +539,8 @@ def scorecard_low_sample_mask(frame: pd.DataFrame, min_n: float) -> pd.Series:
     """
     from monet_plots.verification_frames import low_sample_mask
 
-    return low_sample_mask(frame, min_n)
+    mask: pd.Series = low_sample_mask(frame, min_n)
+    return mask
 
 
 def model_delta_table(
@@ -1156,7 +1161,7 @@ def plot_soccer(name: str, named_results: Mapping[str, Any], kwargs: Dict[str, A
         **{k: v for k, v in kwargs.items() if k in ("figsize", "style", "dpi")},
     )
     plot.plot()
-    plot.ax.set_xlabel(f"{bias_metric.upper()} (model − obs)")
+    plot.ax.set_xlabel(f"{bias_metric.upper()} (model - obs)")
     plot.ax.set_ylabel(f"{error_metric.upper()} (centered)")
     if kwargs.get("title"):
         plot.ax.set_title(kwargs["title"])
@@ -1226,9 +1231,8 @@ def plot_spatial_comparison(name: str, data: Any, kwargs: Dict[str, Any]) -> Any
     departs from the gridded reference. Consumes a GRIDDED pairing (both sides
     on one grid); ``time`` selects the valid time (default: the middle one).
     """
-    from monet_plots.plots.spatial_comparison import SpatialComparisonPlot
-
     import xarray as xr
+    from monet_plots.plots.spatial_comparison import SpatialComparisonPlot
 
     kwargs = dict(kwargs)
     savename = _savename(kwargs, name)
@@ -1337,9 +1341,9 @@ def plot_metviewer_scorecard(name: str, named_results: Mapping[str, Any], kwargs
         pairs = frame[["model", "reference"]].drop_duplicates()
         if len(pairs) == 1:
             forecast, reference = pairs.iloc[0]
-            subtitle = f"cells: {forecast} − {reference} (negative = {forecast} better); mb compares |bias|"
+            subtitle = f"cells: {forecast} - {reference} (negative = {forecast} better); mb compares |bias|"
         else:
-            subtitle = "cells: model − reference (negative = model better); mb compares |bias|"
+            subtitle = "cells: model - reference (negative = model better); mb compares |bias|"
     plot = ScorecardPlot(**{k: v for k, v in kwargs.items() if k in ("figsize", "style", "dpi")})
     plot.plot(
         frame,
@@ -1381,7 +1385,8 @@ def build_uncertainty_table(
     """
     from monet_plots.verification_frames import scorecard_frame_from_rows
 
-    return scorecard_frame_from_rows(named_results, labels)
+    frame: pd.DataFrame = scorecard_frame_from_rows(named_results, labels)
+    return frame
 
 
 def plot_statsmap(name: str, results: Any, kwargs: Dict[str, Any]) -> Any:

@@ -360,13 +360,9 @@ def _region_label_variable(data: xr.Dataset) -> Optional[str]:
         from monet.util.mask import GLOBAL_REGION_SETS
 
         known_masks = {"giorgi", "ipcc_ar6", "glb", *GLOBAL_REGION_SETS}
-    except Exception:  # noqa: BLE001 - mask catalogue is optional metadata
+    except Exception:
         known_masks = {"giorgi", "ipcc_ar6", "glb"}
-    string_vars = [
-        str(var)
-        for var in data.data_vars
-        if (data[var].dtype == object or data[var].dtype.kind in ("U", "S")) and data[var].ndim > 0
-    ]
+    string_vars = [str(var) for var in data.data_vars if (data[var].dtype == object or data[var].dtype.kind in ("U", "S")) and data[var].ndim > 0]
     for name in string_vars:
         if name in known_masks:
             return name
@@ -515,7 +511,9 @@ def _unique_group_values(values: Any) -> np.ndarray:
     """
     array = np.asarray(values)
     if array.dtype == object:
-        clean = [value for value in array.ravel() if isinstance(value, str) or (value is not None and not (isinstance(value, float) and np.isnan(value)))]
+        clean = [
+            value for value in array.ravel() if isinstance(value, str) or (value is not None and not (isinstance(value, float) and np.isnan(value)))
+        ]
         return np.asarray(sorted(set(clean), key=lambda value: str(value)), dtype=object) if clean else np.asarray([], dtype=object)
     if array.dtype.kind == "f":
         finite = array[np.isfinite(array)]
@@ -539,8 +537,6 @@ def _compute_grouped_multi(
     the raw distribution is computed per combination afterwards, only for the
     combinations that actually exist.
     """
-    import numpy as np
-
     from mdt.tasks.grouped_stats import (
         build_composite_label,
         compute_grouped_metrics,

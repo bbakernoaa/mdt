@@ -150,7 +150,7 @@ def test_lead_labels_absent_without_forecast_metadata():
 
     assert "lead_hours" not in paired.coords
     assert "lead_day" not in paired.coords
-    assert 'lead_labels' in paired.attrs.get("mdt_pairing", ""), paired.attrs.get("mdt_pairing")
+    assert "lead_labels" in paired.attrs.get("mdt_pairing", ""), paired.attrs.get("mdt_pairing")
 
 
 def test_lead_labels_from_netcdf_with_step(tmp_path):

@@ -114,7 +114,8 @@ def resolve_model_role(
     """
     from monet.util.combinetool import resolve_model_field
 
-    return resolve_model_field(data, name, model_dim=model_dim or "model")
+    resolved: str = resolve_model_field(data, name, model_dim=model_dim or "model")
+    return resolved
 
 
 def discover_spatial_dims(

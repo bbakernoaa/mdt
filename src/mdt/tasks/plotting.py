@@ -615,7 +615,7 @@ def _canonical_spatial_names(data: Union[xr.Dataset, xr.DataArray]) -> tuple[str
         for name in aliases:
             if name not in items:
                 continue
-            dims = getattr(items[name], "dims", ())
+            dims: tuple[Any, ...] = getattr(items[name], "dims", ())
             if len(dims) == 1 and dims[0] in data.dims:
                 return name
         return None

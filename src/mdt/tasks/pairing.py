@@ -258,9 +258,7 @@ def _attach_lead_labels(
         if reference_values.size == 1:
             reference_values = np.repeat(reference_values, matched_index.size)
         if reference_values.size == expected:
-            paired = paired.assign_coords(
-                forecast_reference_time=("time", reference_values[matched_index].astype("datetime64[ns]"))
-            )
+            paired = paired.assign_coords(forecast_reference_time=("time", reference_values[matched_index].astype("datetime64[ns]")))
 
     logger.info(
         "Pairing '%s': attached lead labels from '%s' (leads %s h).",

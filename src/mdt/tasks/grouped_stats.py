@@ -149,7 +149,7 @@ def _map_group_mean(obsbar: xr.DataArray, group: xr.DataArray) -> xr.DataArray:
     """
     labels = np.asarray(group.values)
     index = pd.Index(np.asarray(obsbar[obsbar.dims[0]].values))
-    positions = index.get_indexer(labels.reshape(-1))
+    positions = index.get_indexer(pd.Index(labels.reshape(-1)))
     values = np.asarray(obsbar.values).reshape(-1)
     mapped = np.where(positions >= 0, values[np.clip(positions, 0, None)], np.nan)
     return xr.DataArray(mapped.reshape(labels.shape), dims=group.dims, coords=group.coords)

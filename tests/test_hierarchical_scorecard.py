@@ -7,14 +7,13 @@ supplies a long-format table and the hierarchy names.
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 import pytest
 
 matplotlib = pytest.importorskip("matplotlib")
 matplotlib.use("Agg")
 
-from mdt.tasks.verification_plots import build_statistics_table, generate_verification_plot  # noqa: E402
+from mdt.tasks.verification_plots import build_statistics_table, generate_verification_plot
 
 
 def _region_day_results(low_n_day="D05"):

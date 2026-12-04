@@ -105,7 +105,7 @@ def test_bias_compares_magnitudes_not_signed_values():
     beta = [row for row in results["rows"] if row["model"] == "beta"]
     assert beta
     for row in beta:
-        # |−0.4| − |1.0| = −0.6: beta's bias magnitude is smaller.
+        # |-0.4| - |1.0| = -0.6: beta's bias magnitude is smaller.
         assert row["effect"] < 0, f"smaller |bias| must read as improvement, got {row['effect']}"
         assert row["effect"] == pytest.approx(-0.6, abs=0.05)
 
@@ -166,7 +166,8 @@ def test_columns_cover_the_renderer_contract():
 def test_statistics_dispatch_recognizes_uncertainty():
     """`compare`/`uncertainty` route to the bootstrap path, not the metric table."""
     outputs = compute_statistics("unc_dispatch", ["rmse"], _paired(), _kwargs())
-    assert isinstance(outputs, dict) and "rows" in outputs
+    assert isinstance(outputs, dict)
+    assert "rows" in outputs
     assert outputs["reference"] == "alpha"
 
 
@@ -188,10 +189,13 @@ def test_metviewer_accepts_single_input_result(tmp_path):
     results = compute_paired_uncertainty("unc", ["rmse", "mb"], _paired(), _kwargs())
     target = tmp_path / "single.png"
     generate_verification_plot(
-        "single", "metviewer", results,
+        "single",
+        "metviewer",
+        results,
         {"x": "region", "y": "variable", "savename": str(target)},
     )
-    assert target.is_file() and target.stat().st_size > 0
+    assert target.is_file()
+    assert target.stat().st_size > 0
 
 
 def test_metviewer_accepts_named_multi_input(tmp_path):
@@ -201,8 +205,11 @@ def test_metviewer_accepts_named_multi_input(tmp_path):
     results = compute_paired_uncertainty("unc", ["rmse"], _paired(), _kwargs())
     target = tmp_path / "multi.png"
     generate_verification_plot(
-        "multi", "metviewer", None,
+        "multi",
+        "metviewer",
+        None,
         {"x": "region", "y": "variable", "savename": str(target)},
         named_inputs={"unc": results},
     )
-    assert target.is_file() and target.stat().st_size > 0
+    assert target.is_file()
+    assert target.stat().st_size > 0

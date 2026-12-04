@@ -44,7 +44,6 @@ import os
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-import pandas as pd
 import xarray as xr
 
 logger = logging.getLogger(__name__)
@@ -190,18 +189,13 @@ def compute_paired_uncertainty(
     ValueError
         If no comparison pair or no supported metric is configured.
     """
-    from monet_stats import paired_block_bootstrap
-
     if not isinstance(input_data, xr.Dataset):
         raise ValueError(f"Uncertainty task '{name}' requires an xarray Dataset of paired data.")
 
     options = _coerce_uncertainty_options(kwargs)
     compare = kwargs.get("compare")
     if not compare:
-        raise ValueError(
-            f"Uncertainty task '{name}' needs `compare` (the reference model); "
-            "a paired difference has no meaning without one."
-        )
+        raise ValueError(f"Uncertainty task '{name}' needs `compare` (the reference model); a paired difference has no meaning without one.")
 
     obs_var = kwargs.get("obs_var", "obs")
     mod_var = kwargs.get("mod_var", "mod")
@@ -295,13 +289,13 @@ def compute_paired_uncertainty(
                     # higher-is-better, errors lower-is-better. The loss sign is
                     # adjusted so NEGATIVE always means the forecast model wins.
                     metric_options = dict(options)
-                    metric_options.update(
-                        _metric_direction(metric, (kwargs.get("uncertainty") or {}).get("direction"))
-                    )
+                    metric_options.update(_metric_direction(metric, (kwargs.get("uncertainty") or {}).get("direction")))
                     jobs.append(
                         {
                             "arrays": arrays,
-                            "metric": metric if threshold is None or metric not in {"ets", "csi", "pod", "hss", "sr", "f1"} else f"{metric}>={threshold:g}",
+                            "metric": metric
+                            if threshold is None or metric not in {"ets", "csi", "pod", "hss", "sr", "f1"}
+                            else f"{metric}>={threshold:g}",
                             "stats_metric": stats_metric,
                             "metric_options": metric_options,
                             "model": model,
@@ -341,9 +335,21 @@ def compute_paired_uncertainty(
     return {
         "rows": rows,
         "columns": [
-            "variable", "metric", "model", "reference", "region", "lead_day",
-            "value", "effect", "lower", "upper", "status", "significance_strength", "n",
-            "forecast_score", "control_score",
+            "variable",
+            "metric",
+            "model",
+            "reference",
+            "region",
+            "lead_day",
+            "value",
+            "effect",
+            "lower",
+            "upper",
+            "status",
+            "significance_strength",
+            "n",
+            "forecast_score",
+            "control_score",
         ],
         "reference": reference,
         "confidence_level": options["confidence_level"],
@@ -518,9 +524,7 @@ def _bootstrap_cell(
     """
     from monet_stats import paired_block_bootstrap
 
-    obs, forecast, control = (
-        xr.DataArray(arrays[key], dims="sample") for key in ("obs", "forecast", "control")
-    )
+    obs, forecast, control = (xr.DataArray(arrays[key], dims="sample") for key in ("obs", "forecast", "control"))
     try:
         result = paired_block_bootstrap(
             obs,

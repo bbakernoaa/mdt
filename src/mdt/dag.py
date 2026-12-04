@@ -536,7 +536,6 @@ class DAGBuilder:
                 target_parents.append(str(parent))
             if unresolved or not target_parents:
                 continue
-            target_parent = target_parents[0]
 
             target_cluster = details.get("cluster", default_cluster)
             kwargs = dict(details.get("kwargs") or {})
