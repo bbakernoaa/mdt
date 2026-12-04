@@ -1,6 +1,43 @@
 # CHANGELOG
 
 
+## v0.3.0 (2026-12-04)
+
+### Bug Fixes
+
+- **pairing**: Forecast-centric time sampling bounds the paired object
+  ([`1693367`](https://github.com/bbakernoaa/mdt/commit/1693367f142eb72962a9c5b6e0b86715bd2888fc))
+
+Measured the full-network met pairing: obs-centric pairing retains EVERY observation time for EVERY
+  lead (157k time steps, mostly NaN beyond the time tolerance) -> a 30 GB object / 128 GB peak RSS,
+  replicated per worker -> OOM at every layout tried.
+
+Add time_sampling: "model" (pairing kwarg): after pairing each lead group, keep only the observation
+  time nearest each model valid time (within tolerance). Verification scores forecasts at their
+  valid times, so this is the meteorologically correct sample AND bounds the object to (leads x
+  cycles x stations), letting the FULL GHCNh network fit one worker. Default stays "obs" for
+  backward compatibility; the verification examples (met + ERA5) opt in. Station/time strides remain
+  available but are no longer needed for the met pairing.
+
+_select_model_valid_times + regression test (matches kept, out-of-tolerance dropped). 128
+  lead/example/EVS/pairing/forecast tests pass; pre-commit and CI-parity mypy green. Twin rebuilt.
+
+### Features
+
+- **pairing**: Model-centric time sampling replaces obs stride to bound memory
+  ([`39fa0b0`](https://github.com/bbakernoaa/mdt/commit/39fa0b0f62ed555b49430a5f0ef2eb797246f91a))
+
+Add a `time_sampling: model` kwarg to `pair_data` that collapses the paired object to (leads x
+  cycles x stations) by selecting the nearest observation per model valid time, instead of retaining
+  every obs-hour replicated across all leads. This replaces the `obs_time_step` / `obs_station_step`
+  stride workaround and lets the FULL GHCNh network pair on one worker without OOM.
+
+- new `_select_model_valid_times` helper applies the collapse after per-lead pairing in the
+  partition path - update both gcafs_verification example YAMLs to use `time_sampling: model`; drop
+  spatial subsampling and its kept-anchor list from the short twin - add a unit test pinning the
+  collapse and tolerance-drop behaviour
+
+
 ## v0.2.5 (2026-12-04)
 
 ### Bug Fixes
