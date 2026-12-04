@@ -280,10 +280,13 @@ pairing:
     kwargs:
       time_tolerance: "3h"
       # This branch only feeds spatial statsmaps and one case panel (no lead
-      # scorecards), so sample DAILY leads. A gridded pairing expands to every
+      # scorecards), so sample a few leads. A gridded pairing expands to every
       # observation time for every lead; all 41 leads made it the run's memory
       # monster (leads x obs_times x 1M grid points) and OOM-killed a worker.
-      lead_time: [0, 24, 48, 72, 96, 120]
+      # ERA5 here is DAILY at 00 UTC, so pick leads whose valid time is 00 UTC
+      # (12z cycle + 12/36/... h); 12z-valid daily leads would never fall within
+      # the 3 h tolerance of the 00z analysis.
+      lead_time: [12, 36, 60, 84, 108]
 
 statistics:
   # No raw table jobs: every number this evaluation reports is drawn as a
@@ -947,20 +950,20 @@ execution:
       mode: local
       workers: 1
   allocation:
-    # Gaea C6 nodes have 192 cores and ~188 GiB RAM. 8 srun ranks x 24 threads
-    # = 192 cores per node; 4 nodes = 32 ranks: 1 scheduler + 1 client + 30
+    # Gaea C6 nodes have 192 cores and ~376 GiB RAM. 4 srun ranks x 48 threads
+    # = 192 cores per node; 4 nodes = 16 ranks: 1 scheduler + 1 client + 14
     # Dask workers, all inside ONE reservation (no per-worker job
     # submissions). Bootstrap cells fan out across ALL workers via
     # worker_client (uncertainty._run_jobs).
     #
-    # 8 ranks/node (not 24): the full-network pairing MATERIALIZES each paired
-    # dataset on ONE worker, and the gridded ERA5 pairing is tens of GB. Fewer,
-    # larger workers keep two such tasks from oversubscribing a node's RAM
-    # (24 ranks each claiming the whole node OOM-killed the first attempt).
-    # mdt.allocation now caps every worker at node RAM / ranks-per-node.
+    # 4 ranks/node (not 24): the full-network met pairing MATERIALIZES the
+    # whole paired dataset (all leads x all hourly obs x 12.6k stations) on ONE
+    # worker, tens of GB. Fewer, larger workers give that task physical RAM
+    # headroom (node RAM / ranks-per-node); 24 then 8 ranks still OOM-killed it.
+    # mdt.allocation caps every worker at node RAM / ranks-per-node.
     nodes: 4
-    ntasks_per_node: 8
-    cpus_per_task: 24
+    ntasks_per_node: 4
+    cpus_per_task: 48
     # 2000 bootstrap resamples per cell (so the 99.9% significance tier is
     # expressible); each cell is its own Dask task on the cluster. All 41
     # leads x the FULL GHCNh network needs more pairing headroom than the
