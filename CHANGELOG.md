@@ -1,6 +1,36 @@
 # CHANGELOG
 
 
+## v0.2.1 (2026-12-04)
+
+### Bug Fixes
+
+- **allocation,plots**: Honest per-worker memory; finite-pair case snapshot
+  ([`3829e3e`](https://github.com/bbakernoaa/mdt/commit/3829e3ee4b1e1f5c71e3ac69ff36b7b3d6ee96fb))
+
+The first all-leads full-network compute run (224235567) died two ways:
+
+1. OOM: every srun rank started with memory_limit="auto", i.e. each of the 24 workers per node
+  claimed the WHOLE node RAM (188 GiB). The full-network met pairing and the gridded ERA5 pairing
+  each materialize tens of GB on one worker; two such tasks on a node oversubscribed physical RAM
+  and the kernel killed a worker (exit 143 cascade). mdt.allocation now caps each worker at node RAM
+  / ranks-per-node (SLURM_NTASKS_PER_NODE or SLURM_TASKS_PER_NODE, else ntasks/num_nodes), with an
+  explicit execution.allocation.worker_memory_limit override. The verification example moves to 8
+  ranks x 24 threads per node (30 workers over 4 nodes) so the big materializations have physical
+  headroom; bootstrap cells still fan out across all workers.
+
+2. spatial_case_temp crashed with "No finite paired values for automatic bias limits": the case
+  snapshot blindly took the middle valid time, but ERA5 covers 1-2 May while the leads reach 8 May,
+  so the middle time had an all-NaN observation side. The snapshot now picks the time nearest the
+  middle where BOTH sides have finite values, and names the window mismatch if none exists.
+
+types-psutil added to the dev extra and the mypy hook (allocation imports psutil for node RAM). Twin
+  rebuilt with the same layout.
+
+Validation: CI-parity mypy Success (31 files); pre-commit ruff/format/mypy Passed;
+  allocation/EVS/example tests 125 passed; twin equivalence green.
+
+
 ## v0.2.0 (2026-12-04)
 
 ### Bug Fixes
