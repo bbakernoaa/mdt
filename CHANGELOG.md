@@ -1,6 +1,27 @@
 # CHANGELOG
 
 
+## v0.2.3 (2026-12-04)
+
+### Bug Fixes
+
+- **example**: Give the met materialization RAM headroom; align ERA5 leads to 00z
+  ([`247e1e1`](https://github.com/bbakernoaa/mdt/commit/247e1e15d9c9ea097eab6cd209d052c5a217735b))
+
+Third compute run (224240309) produced 21 figures but still OOM-killed the worker carrying
+  pair_met_multi: the full-network met pairing materializes all leads x all hourly obs x 12.6k
+  stations (~99M rows, tens of GB) on ONE worker, and 8 ranks/node (47 GiB/worker) was not enough.
+  Move to 4 ranks x 48 threads per node (14 workers over 4 nodes, ~94 GiB/worker) so that single big
+  task fits; bootstrap cells still fan out across all workers.
+
+Also fix spatial_case_temp under the ERA5 lead subset: the prepared ERA5 analysis is DAILY at 00
+  UTC, while daily leads from 12z cycles are valid at 12 UTC -- never within the 3 h tolerance, so
+  the observation side was all NaN. Sample leads whose valid time is 00 UTC ([12,36,60,84,108]) so
+  the case panel and statsmaps actually overlap the analysis.
+
+Twin rebuilt identically; example/lead tests 105 passed.
+
+
 ## v0.2.2 (2026-12-04)
 
 ### Bug Fixes
