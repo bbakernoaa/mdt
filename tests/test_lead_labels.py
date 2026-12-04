@@ -245,3 +245,21 @@ def test_pairing_obs_time_step_strides_observation_axis():
     np.testing.assert_array_equal(out["temperature"].values, [0.0, 3.0, 6.0, 9.0])
     # A stride of 1 (or larger than the axis) leaves the data unchanged.
     assert _stride_obs_time(obs, 1) is obs
+
+
+def test_pairing_obs_station_step_strides_station_axis():
+    """obs_station_step spatially subsamples the prepared network at pairing."""
+    from mdt.tasks.pairing import _stride_obs_station
+
+    ids = [f"S{i:03d}" for i in range(16)]
+    obs = xr.Dataset(
+        {"temperature": (("time", "node"), np.zeros((3, 16)))},
+        coords={"time": [0, 1, 2], "node": np.arange(16), "siteid": ("node", ids)},
+    )
+    out = _stride_obs_station(obs, 8)
+    assert out.sizes["node"] == 2
+    assert _stride_obs_station(obs, 1) is obs
+    # Explicitly kept sites survive the stride even if not on the stride grid.
+    kept = _stride_obs_station(obs, 8, ["S005", "S011"])
+    assert set(kept["siteid"].values) >= {"S005", "S011"}
+    assert kept.sizes["node"] == 4

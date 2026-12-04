@@ -20,9 +20,10 @@
 #   * GEFS-Aerosol -- tot_pm25_param193, remote
 #
 # Observations:
-#   * GHCNh   -- the FULL hourly network (global bounding box), not a subset:
-#     every published station in the window verifies. This is the realistic
-#     evaluation sample and the real scaling test for the pairing/bootstrap.
+#   * GHCNh   -- the hourly network. The SHORT twin spatially subsamples the
+#     prepared full network (every 8th station) so the whole figure suite fits
+#     one worker's RAM; the season twin verifies EVERY published station.
+#     Station/time sampling is a twin difference, like the model globs.
 #   * OpenAQ  -- US AirNow PM2.5 sites
 #   * ERA5    -- GRIDDED analysis, used only for spatial statistics maps
 #

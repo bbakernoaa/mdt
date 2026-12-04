@@ -308,6 +308,30 @@ def _apply_time_tolerance(
     return paired
 
 
+def _stride_obs_station(data: Any, step: int, keep: Any = ()) -> Any:
+    """Spatially subsample observation stations, always retaining ``keep``.
+
+    Keeps every ``step``-th station plus any explicitly named sites (e.g. the
+    case-study meteogram stations), so a fast twin bounds the dense
+    (time x station) pairing memory without losing the figures' anchor sites.
+    """
+    ds = to_xarray(data)
+    dim = next((d for d in ("node", "siteid", "station", "sites") if d in ds.dims), None)
+    if dim is None:
+        return data
+    n = ds.sizes[dim]
+    idx = np.arange(0, n, max(step, 1)) if step > 1 else np.arange(n)
+    keep = list(keep or ())
+    if keep:
+        ids = ds["siteid"].values if "siteid" in ds.variables else ds[dim].values
+        pos = {str(v): i for i, v in enumerate(np.asarray(ids).reshape(-1))}
+        extra = [pos[str(k)] for k in keep if str(k) in pos]
+        idx = np.union1d(idx, np.asarray(extra, dtype=int))
+    if len(idx) == n:
+        return data
+    return ds.isel({dim: idx})
+
+
 def _stride_obs_time(data: Any, step: int) -> Any:
     """Keep every ``step``-th observation time (bounds pairing memory)."""
     if step <= 1:
@@ -418,6 +442,14 @@ def pair_data(
     obs_time_step = int(kwargs.pop("obs_time_step", 1) or 1)
     if obs_time_step > 1:
         target_data = _stride_obs_time(target_data, obs_time_step)
+    # Optional observation station stride. The prepared store may hold the full
+    # global network; a fast twin can spatially subsample it at pairing time
+    # (every Nth station) without re-preparing, bounding the dense
+    # (time x station) pairing memory.
+    obs_station_step = int(kwargs.pop("obs_station_step", 1) or 1)
+    obs_station_keep = kwargs.pop("obs_station_keep", None) or ()
+    if obs_station_step > 1 or obs_station_keep:
+        target_data = _stride_obs_station(target_data, obs_station_step, obs_station_keep)
     # FR-024: substitute-reference provenance (never presented as observations).
     reference_role = kwargs.pop("reference_role", None)
     reference_source = kwargs.pop("reference_source", None)
