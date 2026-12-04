@@ -489,9 +489,7 @@ def pair_data(
         if not source_data:
             raise ValueError("Multi-model pairing requires at least one source dataset.")
         paired = {
-            model: pair_data(
-                name, method, data, target_data, {**kwargs, "materialize": materialize, "time_sampling": time_sampling}, mask=mask
-            )
+            model: pair_data(name, method, data, target_data, {**kwargs, "materialize": materialize, "time_sampling": time_sampling}, mask=mask)
             for model, data in source_data.items()
         }
         combined = combine_paired_data(paired, dim=dim)
@@ -557,10 +555,7 @@ def pair_data(
             for part in partitions
         ]
         if time_sampling == "model":
-            parts = [
-                _select_model_valid_times(p, src, time_tolerance)
-                for p, src in zip(parts, partitions)
-            ]
+            parts = [_select_model_valid_times(p, src, time_tolerance) for p, src in zip(parts, partitions, strict=True)]
         combined_parts: Any = xr.concat(parts, dim="time")
         if isinstance(combined_parts, xr.Dataset):
             combined_parts = combined_parts.sortby("time")
