@@ -1,6 +1,25 @@
 # CHANGELOG
 
 
+## v0.2.5 (2026-12-04)
+
+### Bug Fixes
+
+- **pairing**: Spatial station subsample with kept anchors for the fast twin
+  ([`24effba`](https://github.com/bbakernoaa/mdt/commit/24effbac0d47b84a845df54c049a70d030b99c0f))
+
+The met pairing's dense (time x station) object over the FULL prepared network (11.3k stations)
+  replicated across 41 leads exceeds one worker's RAM even with an obs-time stride. Add
+  obs_station_step (keep every Nth station) plus obs_station_keep (sites always retained), applied
+  to the observation target at pairing so no re-prep is needed. The short twin uses step 8 (~1.4k
+  stations) and keeps the four meteogram anchors; the season twin verifies every station (stride
+  removed by the builder).
+
+_stride_obs_station unions the stride grid with the kept site positions and returns the input
+  unchanged when nothing is dropped. Tests cover stride, identity, and keep-list survival. 123
+  lead/example/EVS/pairing tests pass; pre-commit + CI-parity mypy green. Twin rebuilt.
+
+
 ## v0.2.4 (2026-12-04)
 
 ### Bug Fixes
