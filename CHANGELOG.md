@@ -1,6 +1,27 @@
 # CHANGELOG
 
 
+## v0.2.4 (2026-12-04)
+
+### Bug Fixes
+
+- **pairing,deps**: Stride obs time to bound met memory; named-fontscore fix
+  ([`f269e48`](https://github.com/bbakernoaa/mdt/commit/f269e48de95b00f3d5381f2a8865a83cbf784519))
+
+Attempt 4 still OOM-killed the met pairing worker (>94 GiB): hourly obs replicated across all 41
+  leads (~99M rows with per-row string objects) is the dominant cost. Add a pairing-level
+  obs_time_step stride (keep every Nth observation time) and set obs_time_step: 3 for pair_met_multi
+  -- every station and lead stays, 8 samples/day still resolve the diurnal cycle, and the obs-time
+  replication drops ~3x. _stride_obs_time returns the input unchanged for step<=1.
+
+Also repin monet-plots to 9c2f16b, which fixes the METviewer scorecard crash "could not convert
+  string to float: 'medium'" (named rcParams font sizes now resolved via FontProperties). That crash
+  took out scorecard_pm25 in attempt 4.
+
+Tests: obs_time_step stride + lead subset + examples + EVS + pairing mask 122 passed; pre-commit and
+  CI-parity mypy green. Twin rebuilt identically.
+
+
 ## v0.2.3 (2026-12-04)
 
 ### Bug Fixes
