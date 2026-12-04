@@ -21,10 +21,9 @@
 #   * GEFS-Aerosol -- tot_pm25_param193, remote
 #
 # Observations:
-#   * GHCNh   -- the hourly network. The SHORT twin spatially subsamples the
-#     prepared full network (every 8th station) so the whole figure suite fits
-#     one worker's RAM; the season twin verifies EVERY published station.
-#     Station/time sampling is a twin difference, like the model globs.
+#   * GHCNh   -- the FULL hourly network (global bounding box): every published
+#     station in the window verifies. Forecast-centric time sampling keeps the
+#     paired object small enough for the full network to fit one worker.
 #   * OpenAQ  -- US AirNow PM2.5 sites
 #   * ERA5    -- GRIDDED analysis, used only for spatial statistics maps
 #
@@ -262,17 +261,12 @@ pairing:
     mask: [giorgi, glb_zonal]
     kwargs:
       time_tolerance: "3h"
-      # Hourly obs replicated across all 41 leads is the run's dominant memory
-      # cost (leads x obs_hours x 12.6k stations on one worker). A 3 h stride
-      # keeps every station and lead while cutting that ~3x; 8 samples/day
-      # still resolve the diurnal cycle.
-      obs_time_step: 3
-      # SHORT twin spatially subsamples the prepared full network (every 8th
-      # station, ~1.4k) so the whole figure suite fits one worker's RAM. The
-      # season run verifies every station (this stride is removed there).
-      obs_station_step: 8
-      # Case-study meteogram anchors must survive the subsample.
-      obs_station_keep: ["USW00094728", "USW00023174", "USW00014739", "UKI0000EGLL"]
+      # Forecast-centric sampling: score the model at ITS valid times (nearest
+      # obs within tolerance), not at every hourly obs time replicated across
+      # all 41 leads. Obs-centric pairing built a ~30 GB / 128 GB-peak object
+      # (157k time steps, mostly NaN) that OOM-killed workers; model-centric
+      # keeps (leads x cycles x stations) and fits the FULL network.
+      time_sampling: model
 
   pair_aer_multi:
     sources: ["gcafs_aer", "gefs_aer"]
@@ -299,6 +293,7 @@ pairing:
       # (12z cycle + 12/36/... h); 12z-valid daily leads would never fall within
       # the 3 h tolerance of the 00z analysis.
       lead_time: [12, 36, 60, 84, 108]
+      time_sampling: model
 
 statistics:
   # No raw table jobs: every number this evaluation reports is drawn as a

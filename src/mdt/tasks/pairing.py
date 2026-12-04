@@ -308,6 +308,33 @@ def _apply_time_tolerance(
     return paired
 
 
+def _select_model_valid_times(paired: Any, model_part: Any, tolerance: Any) -> Any:
+    """Keep only observation times nearest a model valid time (within tolerance).
+
+    Obs-centric pairing retains every observation time for each lead, most of
+    them NaN beyond the time tolerance. Forecast verification scores the model
+    at ITS valid times, so collapse to the nearest observation time per model
+    valid time; this bounds the paired object to (leads x cycles x stations).
+    """
+    if "time" not in paired.dims or "time" not in model_part.dims:
+        return paired
+    obs_times = np.asarray(paired["time"].values)
+    model_times = np.asarray(model_part["time"].values)
+    if obs_times.size == 0 or model_times.size == 0:
+        return paired
+    tol = np.timedelta64(pd.Timedelta(tolerance).value, "ns") if tolerance else None
+    keep: list[int] = []
+    for mt in model_times:
+        deltas = np.abs(obs_times - mt)
+        idx = int(np.argmin(deltas))
+        if tol is None or deltas[idx] <= tol:
+            keep.append(idx)
+    idx_arr = np.unique(np.asarray(keep, dtype=int))
+    if idx_arr.size == obs_times.size:
+        return paired
+    return paired.isel(time=idx_arr)
+
+
 def _stride_obs_station(data: Any, step: int, keep: Any = ()) -> Any:
     """Spatially subsample observation stations, always retaining ``keep``.
 
@@ -450,6 +477,11 @@ def pair_data(
     obs_station_keep = kwargs.pop("obs_station_keep", None) or ()
     if obs_station_step > 1 or obs_station_keep:
         target_data = _stride_obs_station(target_data, obs_station_step, obs_station_keep)
+    # Forecast-centric sampling: keep only observation times near each lead's
+    # model valid times. Obs-centric pairing retains EVERY observation time per
+    # lead (mostly NaN beyond tolerance), which for a dense hourly network x
+    # dozens of leads is tens of GB replicated per worker.
+    time_sampling = str(kwargs.pop("time_sampling", "obs"))
     # FR-024: substitute-reference provenance (never presented as observations).
     reference_role = kwargs.pop("reference_role", None)
     reference_source = kwargs.pop("reference_source", None)
@@ -457,7 +489,9 @@ def pair_data(
         if not source_data:
             raise ValueError("Multi-model pairing requires at least one source dataset.")
         paired = {
-            model: pair_data(name, method, data, target_data, {**kwargs, "materialize": materialize}, mask=mask)
+            model: pair_data(
+                name, method, data, target_data, {**kwargs, "materialize": materialize, "time_sampling": time_sampling}, mask=mask
+            )
             for model, data in source_data.items()
         }
         combined = combine_paired_data(paired, dim=dim)
@@ -516,11 +550,17 @@ def pair_data(
                     "time_tolerance": time_tolerance,
                     "reference_role": reference_role,
                     "reference_source": reference_source,
+                    "time_sampling": time_sampling,
                 },
                 mask=mask,
             )
             for part in partitions
         ]
+        if time_sampling == "model":
+            parts = [
+                _select_model_valid_times(p, src, time_tolerance)
+                for p, src in zip(parts, partitions)
+            ]
         combined_parts: Any = xr.concat(parts, dim="time")
         if isinstance(combined_parts, xr.Dataset):
             combined_parts = combined_parts.sortby("time")

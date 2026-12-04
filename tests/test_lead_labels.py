@@ -263,3 +263,27 @@ def test_pairing_obs_station_step_strides_station_axis():
     kept = _stride_obs_station(obs, 8, ["S005", "S011"])
     assert set(kept["siteid"].values) >= {"S005", "S011"}
     assert kept.sizes["node"] == 4
+
+
+def test_model_centric_sampling_keeps_only_valid_time_matches():
+    """time_sampling=model collapses obs-centric rows to model valid times."""
+    from mdt.tasks.pairing import _select_model_valid_times
+
+    obs_times = pd.date_range("2026-05-01", periods=24, freq="h")
+    paired = xr.Dataset(
+        {"temperature": (("time", "node"), np.zeros((24, 3)))},
+        coords={"time": obs_times, "node": [0, 1, 2]},
+    )
+    model = xr.Dataset(
+        {"temperature": ("time", [1.0, 2.0])},
+        coords={"time": pd.to_datetime(["2026-05-01T06:00", "2026-05-01T18:00"])},
+    )
+    out = _select_model_valid_times(paired, model, "3h")
+    assert out.sizes["time"] == 2
+    assert list(out["time"].values) == list(model["time"].values)
+    # A model valid time with no obs within tolerance is dropped.
+    far = xr.Dataset(
+        {"temperature": ("time", [1.0])},
+        coords={"time": pd.to_datetime(["2026-06-01T00:00"])},
+    )
+    assert _select_model_valid_times(paired, far, "3h").sizes["time"] == 0
