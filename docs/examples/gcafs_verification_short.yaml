@@ -279,6 +279,11 @@ pairing:
     mask: giorgi
     kwargs:
       time_tolerance: "3h"
+      # This branch only feeds spatial statsmaps and one case panel (no lead
+      # scorecards), so sample DAILY leads. A gridded pairing expands to every
+      # observation time for every lead; all 41 leads made it the run's memory
+      # monster (leads x obs_times x 1M grid points) and OOM-killed a worker.
+      lead_time: [0, 24, 48, 72, 96, 120]
 
 statistics:
   # No raw table jobs: every number this evaluation reports is drawn as a

@@ -308,6 +308,29 @@ def _apply_time_tolerance(
     return paired
 
 
+def _subset_source_leads(data: Any, hours: Any) -> Any:
+    """Keep only the requested forecast leads (hours) on a model source.
+
+    ``lead_time`` is a per-record coordinate (usually along ``time``); select
+    the records whose lead matches. Sources without a lead axis pass through
+    unchanged. Timedelta leads are normalized to hours before comparison.
+    """
+    ds = to_xarray(data)
+    if "lead_time" not in ds.variables:
+        return data
+    lead = ds["lead_time"]
+    values = np.asarray(lead.values)
+    if np.issubdtype(values.dtype, np.timedelta64):
+        lead_hours = values / np.timedelta64(1, "h")
+    else:
+        lead_hours = values.astype(float)
+    wanted = np.asarray(hours, dtype=float).reshape(-1)
+    keep = np.isin(np.asarray(lead_hours, dtype=float).reshape(-1), wanted)
+    if lead.ndim == 1 and lead.dims:
+        return ds.isel({lead.dims[0]: np.flatnonzero(keep)})
+    return ds
+
+
 def pair_data(
     name: str,
     method: str,
@@ -366,6 +389,17 @@ def pair_data(
     # Feature 002 (FR-006): observation-time tolerance. Monet's nearest-time
     # selection has no cutoff; enforce it here and count exclusions.
     time_tolerance = kwargs.pop("time_tolerance", None)
+    # Optional pairing-level forecast-lead subset (hours). A gridded reference
+    # pairing expands to every observation time for EVERY lead, so its memory
+    # grows as leads x obs_times x grid; consumers that only need a spatial
+    # aggregate (statsmaps, a case panel) can sample fewer leads here without
+    # re-preparing the source store.
+    lead_subset = kwargs.pop("lead_time", None)
+    if lead_subset is not None:
+        if isinstance(source_data, dict):
+            source_data = {model: _subset_source_leads(data, lead_subset) for model, data in source_data.items()}
+        else:
+            source_data = _subset_source_leads(source_data, lead_subset)
     # FR-024: substitute-reference provenance (never presented as observations).
     reference_role = kwargs.pop("reference_role", None)
     reference_source = kwargs.pop("reference_source", None)

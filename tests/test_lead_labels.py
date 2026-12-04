@@ -208,3 +208,25 @@ def test_lead_day_bin_is_round_half_up():
     assert _lead_day_from_hours(12) == 1  # half rounds up
     assert _lead_day_from_hours(36) == 2  # 1.5 -> 2
     assert _lead_day_from_hours(24) == 1
+
+
+def test_pairing_lead_subset_selects_requested_hours():
+    """A pairing-level lead_time subset keeps only the requested forecast leads.
+
+    Gridded reference pairings expand to every observation time for every lead;
+    sampling fewer leads bounds that memory without re-preparing the source.
+    """
+    from mdt.tasks.pairing import _subset_source_leads
+
+    leads = np.array([0, 3, 6, 24, 48], dtype="timedelta64[h]")
+    ds = xr.Dataset(
+        {"temperature": ("time", np.arange(5, dtype=float))},
+        coords={"time": np.arange(5), "lead_time": ("time", leads)},
+    )
+    out = _subset_source_leads(ds, [0, 24, 48])
+    kept = out["lead_time"].values / np.timedelta64(1, "h")
+    assert set(kept.tolist()) == {0.0, 24.0, 48.0}
+    assert out.sizes["time"] == 3
+    # A source without a lead axis passes through unchanged.
+    plain = xr.Dataset({"x": ("time", [1.0, 2.0])}, coords={"time": [0, 1]})
+    assert _subset_source_leads(plain, [0]) is plain
