@@ -2104,7 +2104,7 @@ requires-dist = [
     { name = "monet", git = "https://github.com/bbakernoaa/monet.git?rev=63d91363d4659d1599620b042e2b53743ae734a4" },
     { name = "monet-plots", git = "https://github.com/bbakernoaa/monet-plots.git?rev=e083d3ffde64b0afcfc6d38a46dc0cd741bef01a" },
     { name = "monet-stats", git = "https://github.com/noaa-oar-arl/monet-stats.git?rev=a480c217ace93ad6566efb9e52b4f05b09a985d6" },
-    { name = "monetio", git = "https://github.com/bbakernoaa/monetio.git?rev=b42fb6e15c59e381e1ec7e404d1e1c1f684fc844" },
+    { name = "monetio", git = "https://github.com/bbakernoaa/monetio.git?rev=69d95ef38a25fd6c69241179445a33dbc4976b0d" },
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "networkx" },
     { name = "numpy" },
@@ -2178,7 +2178,7 @@ dependencies = [
 [[package]]
 name = "monet-stats"
 version = "1.0.0"
-source = { git = "https://github.com/noaa-oar-arl/monet-stats.git?rev=a480c217ace93ad6566efb9e52b4f05b09a985d6#a480c217ace93ad6566efb9e52b4f05b09a985d6" }
+source = { git = "https://github.com/noaa-oar-arl/monet-stats?rev=a480c217ace93ad6566efb9e52b4f05b09a985d6#a480c217ace93ad6566efb9e52b4f05b09a985d6" }
 dependencies = [
     { name = "numpy" },
     { name = "pandas" },
@@ -2189,7 +2189,7 @@ dependencies = [
 [[package]]
 name = "monetio"
 version = "0.2.7"
-source = { git = "https://github.com/bbakernoaa/monetio.git?rev=b42fb6e15c59e381e1ec7e404d1e1c1f684fc844#b42fb6e15c59e381e1ec7e404d1e1c1f684fc844" }
+source = { git = "https://github.com/bbakernoaa/monetio.git?rev=69d95ef38a25fd6c69241179445a33dbc4976b0d#69d95ef38a25fd6c69241179445a33dbc4976b0d" }
 dependencies = [
     { name = "click" },
     { name = "dask" },

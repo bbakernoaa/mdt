@@ -150,7 +150,8 @@ def _stack_samples(field: xr.DataArray, keep: tuple[str, ...] = ()) -> xr.DataAr
     """
     from monet_stats import stack_for_block_bootstrap
 
-    return stack_for_block_bootstrap(field, keep)
+    stacked: xr.DataArray = stack_for_block_bootstrap(field, keep)
+    return stacked
 
 
 def compute_paired_uncertainty(

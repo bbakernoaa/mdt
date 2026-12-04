@@ -420,7 +420,7 @@ def _compute_grouped(
         candidates = _GROUP_DIM_ALIASES.get(key, (key,))
         dim = next((c for c in candidates if c in known), None)
         if dim is None:
-            available = sorted(known)
+            available = sorted(str(item) for item in known)
             hint = ""
             if key in {"lead_day", "lead_hours"}:
                 # The lead labels come from pairing, not from the source data; say so

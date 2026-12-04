@@ -417,7 +417,10 @@ def pair_data(
             name,
             len(partitions),
         )
-        parts = [
+        # The parts are all Dataset or all DataArray (one pairing kind), but
+        # the static list type is the union; xarray's concat overloads cannot
+        # express that, so keep the elements dynamic and the result likewise.
+        parts: list[Any] = [
             pair_data(
                 name,
                 method,
@@ -434,7 +437,7 @@ def pair_data(
             )
             for part in partitions
         ]
-        combined_parts = xr.concat(parts, dim="time")
+        combined_parts: Any = xr.concat(parts, dim="time")
         if isinstance(combined_parts, xr.Dataset):
             combined_parts = combined_parts.sortby("time")
         return cast(Union[xr.Dataset, xr.DataArray], combined_parts)
@@ -561,7 +564,7 @@ def pair_data(
         raise
 
 
-def _materialize_once(data: Union[xr.Dataset, xr.DataArray], name: str) -> Union[xr.Dataset, xr.DataArray]:
+def _materialize_once(data: Any, name: str) -> Any:
     """Compute paired data once, at the pairing boundary.
 
     Every downstream statistic and figure consumes the whole paired dataset,

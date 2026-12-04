@@ -28,7 +28,7 @@ caller can fall back to the per-group path for exactly those.
 from __future__ import annotations
 
 import logging
-from typing import Any, Iterable
+from typing import Any, Iterable, cast
 
 import numpy as np
 import pandas as pd
@@ -237,7 +237,9 @@ def compute_grouped_metrics(
     for metric in wanted:
         key = _ALIASES.get(metric.lower(), metric.lower())
         if key == "rmse":
-            out[metric] = np.sqrt(mse)
+            # numpy's stubs type np.sqrt(DataArray) as ndarray; at runtime the
+            # __array_ufunc protocol returns a DataArray, so state that here.
+            out[metric] = cast(xr.DataArray, np.sqrt(mse))
         elif key == "mb":
             out[metric] = mod_mean - obs_mean
         elif key == "mae":

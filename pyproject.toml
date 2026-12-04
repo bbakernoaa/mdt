@@ -17,7 +17,7 @@ dependencies = [
     "xarray",
     "pandas",
     "numpy",
-    "monetio @ git+https://github.com/bbakernoaa/monetio.git@b42fb6e15c59e381e1ec7e404d1e1c1f684fc844",
+    "monetio @ git+https://github.com/bbakernoaa/monetio.git@69d95ef38a25fd6c69241179445a33dbc4976b0d",
     "monet @ git+https://github.com/bbakernoaa/monet.git@63d91363d4659d1599620b042e2b53743ae734a4",
     "monet-stats @ git+https://github.com/noaa-oar-arl/monet-stats.git@a480c217ace93ad6566efb9e52b4f05b09a985d6",
     "monet-plots @ git+https://github.com/bbakernoaa/monet-plots.git@e083d3ffde64b0afcfc6d38a46dc0cd741bef01a",

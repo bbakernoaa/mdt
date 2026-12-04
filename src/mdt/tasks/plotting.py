@@ -629,7 +629,7 @@ def _canonical_spatial_names(data: Union[xr.Dataset, xr.DataArray]) -> tuple[str
 def _generate_single_plot(
     name: str,
     plot_type: str,
-    input_data: Union[xr.Dataset, xr.DataArray, Dict[str, Any]],
+    input_data: Union[xr.Dataset, xr.DataArray, Dict[str, Any], pd.DataFrame, None],
     kwargs: Dict[str, Any],
     track: str = "A",
 ) -> Any:
@@ -791,7 +791,7 @@ def _find_plot_class(plot_type: str) -> Any:
 def _generate_static_plot(
     name: str,
     plot_type: str,
-    input_data: Union[xr.Dataset, xr.DataArray, Dict[str, Any]],
+    input_data: Union[xr.Dataset, xr.DataArray, Dict[str, Any], pd.DataFrame, None],
     kwargs: Dict[str, Any],
 ) -> Any:
     """Track A: Static plotting with monet-plots (Matplotlib + Cartopy)."""
@@ -1175,10 +1175,13 @@ def _generate_static_plot(
 
         if auto_title and hasattr(plot_obj, "ax") and plot_obj.ax is not None:
             merged_plot_kwargs = {**constructor_kwargs, **plot_kwargs}
+            # Frame-native figures (DataFrame) and keyword-only data (None)
+            # carry no xarray time axis or pair columns to title from.
+            title_data: Union[xr.Dataset, xr.DataArray, Dict[str, Any]] = data if isinstance(data, (xr.Dataset, xr.DataArray, dict)) else {}
             built_title = _build_plot_title(
                 name,
                 plot_type,
-                data,
+                title_data,
                 merged_plot_kwargs,
                 title_main,
                 requested_global_stat,
@@ -1207,7 +1210,7 @@ def _generate_static_plot(
 def _generate_interactive_plot(
     name: str,
     plot_type: str,
-    input_data: Union[xr.Dataset, xr.DataArray, Dict[str, Any]],
+    input_data: Union[xr.Dataset, xr.DataArray, Dict[str, Any], pd.DataFrame, None],
     kwargs: Dict[str, Any],
 ) -> Any:
     """Track B: Interactive plotting with monet-plots (HvPlot/GeoViews)."""

@@ -79,13 +79,15 @@ def test_merra2_icap_aeronet_full_workflow(sample_data_files, mocker):
     mock_regridder_obj = MagicMock()
 
     def mock_regridder_apply(ds):
-        # Return a dataset with the model variable at the observation nodes
-        # This simulates the output of a successful regrid to point sites
+        # Simulate a regrid to point sites: the output keeps the model's time
+        # axis (renamed valid_time by the time-matching contract) and gains the
+        # observation node axis.
         varname = list(ds.data_vars)[0]
         nodes = ds_obs.sizes["node"]
+        time_name = "valid_time" if "valid_time" in ds.dims else "time"
         res = xr.Dataset(
-            {varname: (("node"), np.random.rand(nodes))},
-            coords={"node": ds_obs.node, "time": ds_obs.time},
+            {varname: ((time_name, "node"), np.random.rand(ds.sizes[time_name], nodes))},
+            coords={time_name: ds[time_name], "node": ds_obs.node},
         )
         return res
 
