@@ -2104,7 +2104,7 @@ requires-dist = [
     { name = "mdt", extras = ["dev"], marker = "extra == 'all'" },
     { name = "mdt", extras = ["prefect"], marker = "extra == 'all'" },
     { name = "monet", git = "https://github.com/bbakernoaa/monet.git?rev=63d91363d4659d1599620b042e2b53743ae734a4" },
-    { name = "monet-plots", git = "https://github.com/bbakernoaa/monet-plots.git?rev=e083d3ffde64b0afcfc6d38a46dc0cd741bef01a" },
+    { name = "monet-plots", git = "https://github.com/bbakernoaa/monet-plots.git?rev=9c2f16b7db5fa3bf5779948c5a0bf0d71e623803" },
     { name = "monet-stats", git = "https://github.com/noaa-oar-arl/monet-stats.git?rev=a480c217ace93ad6566efb9e52b4f05b09a985d6" },
     { name = "monetio", git = "https://github.com/bbakernoaa/monetio.git?rev=69d95ef38a25fd6c69241179445a33dbc4976b0d" },
     { name = "mypy", marker = "extra == 'dev'" },
@@ -2164,7 +2164,7 @@ dependencies = [
 [[package]]
 name = "monet-plots"
 version = "0.1.0"
-source = { git = "https://github.com/bbakernoaa/monet-plots.git?rev=e083d3ffde64b0afcfc6d38a46dc0cd741bef01a#e083d3ffde64b0afcfc6d38a46dc0cd741bef01a" }
+source = { git = "https://github.com/bbakernoaa/monet-plots.git?rev=9c2f16b7db5fa3bf5779948c5a0bf0d71e623803#9c2f16b7db5fa3bf5779948c5a0bf0d71e623803" }
 dependencies = [
     { name = "cartopy" },
     { name = "dask" },

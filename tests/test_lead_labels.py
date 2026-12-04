@@ -230,3 +230,18 @@ def test_pairing_lead_subset_selects_requested_hours():
     # A source without a lead axis passes through unchanged.
     plain = xr.Dataset({"x": ("time", [1.0, 2.0])}, coords={"time": [0, 1]})
     assert _subset_source_leads(plain, [0]) is plain
+
+
+def test_pairing_obs_time_step_strides_observation_axis():
+    """obs_time_step keeps every Nth observation time to bound pairing memory."""
+    from mdt.tasks.pairing import _stride_obs_time
+
+    obs = xr.Dataset(
+        {"temperature": ("time", np.arange(12, dtype=float))},
+        coords={"time": pd.date_range("2026-05-01", periods=12, freq="h")},
+    )
+    out = _stride_obs_time(obs, 3)
+    assert out.sizes["time"] == 4
+    np.testing.assert_array_equal(out["temperature"].values, [0.0, 3.0, 6.0, 9.0])
+    # A stride of 1 (or larger than the axis) leaves the data unchanged.
+    assert _stride_obs_time(obs, 1) is obs

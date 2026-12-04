@@ -261,6 +261,11 @@ pairing:
     mask: [giorgi, glb_zonal]
     kwargs:
       time_tolerance: "3h"
+      # Hourly obs replicated across all 41 leads is the run's dominant memory
+      # cost (leads x obs_hours x 12.6k stations on one worker). A 3 h stride
+      # keeps every station and lead while cutting that ~3x; 8 samples/day
+      # still resolve the diurnal cycle.
+      obs_time_step: 3
 
   pair_aer_multi:
     sources: ["gcafs_aer", "gefs_aer"]

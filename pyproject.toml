@@ -20,7 +20,7 @@ dependencies = [
     "monetio @ git+https://github.com/bbakernoaa/monetio.git@69d95ef38a25fd6c69241179445a33dbc4976b0d",
     "monet @ git+https://github.com/bbakernoaa/monet.git@63d91363d4659d1599620b042e2b53743ae734a4",
     "monet-stats @ git+https://github.com/noaa-oar-arl/monet-stats.git@a480c217ace93ad6566efb9e52b4f05b09a985d6",
-    "monet-plots @ git+https://github.com/bbakernoaa/monet-plots.git@e083d3ffde64b0afcfc6d38a46dc0cd741bef01a",
+    "monet-plots @ git+https://github.com/bbakernoaa/monet-plots.git@9c2f16b7db5fa3bf5779948c5a0bf0d71e623803",
 ]
 
 [project.scripts]

@@ -308,6 +308,16 @@ def _apply_time_tolerance(
     return paired
 
 
+def _stride_obs_time(data: Any, step: int) -> Any:
+    """Keep every ``step``-th observation time (bounds pairing memory)."""
+    if step <= 1:
+        return data
+    ds = to_xarray(data)
+    if "time" in ds.dims and ds.sizes["time"] > step:
+        return ds.isel(time=slice(None, None, step))
+    return data
+
+
 def _subset_source_leads(data: Any, hours: Any) -> Any:
     """Keep only the requested forecast leads (hours) on a model source.
 
@@ -400,6 +410,14 @@ def pair_data(
             source_data = {model: _subset_source_leads(data, lead_subset) for model, data in source_data.items()}
         else:
             source_data = _subset_source_leads(source_data, lead_subset)
+    # Optional observation time-axis stride. A point pairing expands the model
+    # to EVERY observation time for EVERY lead, so hourly obs over many days
+    # replicated across dozens of leads is the dominant memory cost. Sampling
+    # every Nth observation time bounds that without dropping stations or
+    # leads (a 3 h stride still resolves the diurnal cycle).
+    obs_time_step = int(kwargs.pop("obs_time_step", 1) or 1)
+    if obs_time_step > 1:
+        target_data = _stride_obs_time(target_data, obs_time_step)
     # FR-024: substitute-reference provenance (never presented as observations).
     reference_role = kwargs.pop("reference_role", None)
     reference_source = kwargs.pop("reference_source", None)
