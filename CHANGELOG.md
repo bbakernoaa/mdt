@@ -1,6 +1,610 @@
 # CHANGELOG
 
 
+## v0.2.0 (2026-12-04)
+
+### Bug Fixes
+
+- **ci**: Satisfy type-check under CI's typed dependencies; unblock tests
+  ([`2457991`](https://github.com/bbakernoaa/mdt/commit/24579915ca08316d98734aed4d1d2c0d5c1233f3))
+
+CI's type-check job installs the locked environment, where xarray/pandas ship real types; the
+  pre-commit mypy hook runs in an isolated env without them (everything is Any via
+  ignore_missing_imports), so 12 errors only appeared in CI. Reproduced locally with the exact
+  locked dependency set (uv export + install minus the two compiled packages) and fixed:
+
+- grouped_stats: np.sqrt(DataArray) is ndarray per numpy stubs; cast the __array_ufunc result back
+  to DataArray. - pairing: xr.concat's overloads cannot express list[Dataset|DataArray]; keep the
+  parts list dynamic. _materialize_once accepts Any (its isinstance guard exists for non-xarray
+  inputs). - plotting: the frame-native dispatch passes DataFrame/None into the plot generators;
+  widen those signatures accordingly and keep the title builder narrow (frame/None data has no
+  xarray time axis to title from). - uncertainty: annotate the untyped monet-stats delegation
+  result. - statistics: sort str(dim) names (xarray dims are Hashable).
+
+Also unblock the test matrix: test_merra2_icap_aeronet failed against the repinned monetio for two
+  reasons, both fixed: - monetio 69d95ef recovers siteid from the legacy Site= header preamble
+  (upstream fix + regression test, pushed and repinned here); - the test's resample mock predated
+  the valid_time time-matching contract and returned no time axis; it now mirrors the real remap
+  output shape.
+
+Validation: CI-parity mypy (locked env) Success, 31 files; pre-commit
+
+--all-files ruff/ruff-format/mypy all Passed; pytest tests: 861 passed, 20 skipped, ZERO failures
+  (the long-standing merra2 failure is gone).
+
+- **deps**: Repin the monet stack to the commits the verification code requires
+  ([`1b28aa6`](https://github.com/bbakernoaa/mdt/commit/1b28aa6b4587e32f9b7d27fe8d5807bad8376cf2))
+
+CI installs the locked git dependencies, not the local editable checkouts, and the lock still
+  pointed at pre-verification revisions: - monet 39c7e5f predates resolve_model_field (mdt.utils
+  imports it), - monet-plots 7a58a47 predates monet_plots.verification_frames (the whole scorecard
+  layer delegates to it), - monet-stats floated to an older main without target-mode bootstrap /
+  stack_for_block_bootstrap, - monetio 547c89b predates the GHCNh reader and the multi-surface
+  split.
+
+Pin to the pushed integration commits: monet 63d9136 (mdt-integration), monet-plots e083d3f
+  (feat/verification-frames), monet-stats a480c21 (feat/time-major-block-stacking), monetio b42fb6e
+  (mdt-integration). monet and monet-plots now pin monet-stats to the SAME commit (uv requires
+  identical git URLs for one package across the graph); both bumps are pushed.
+
+uv lock: 191 packages resolved; CI's lint command (uv run --frozen --only-group lint ruff check src/
+  tests/) passes locally.
+
+- **icechunk**: Register virtual chunk containers for local-file references
+  ([`ecef07b`](https://github.com/bbakernoaa/mdt/commit/ecef07bd345804281bfd362359649f41646cd419))
+
+### Chores
+
+- Keep xregrid/esmpy mypy ignores after upstream merge
+  ([`ef1405a`](https://github.com/bbakernoaa/mdt/commit/ef1405a2d1769a5b12e4db26f393639be86345da))
+
+- Remove accidentally committed slurm job output files
+  ([`39d1c17`](https://github.com/bbakernoaa/mdt/commit/39d1c17799847c159381c5649b90d7d125f4edc9))
+
+- **examples**: Consolidate the GCAFS verification suite to two configurations
+  ([`3702416`](https://github.com/bbakernoaa/mdt/commit/370241635885af97fd12517c4c1bc082cfe775b5))
+
+The evaluation suite had grown to six overlapping configurations plus a pile of untracked run
+  artifacts, which made it unclear which file was authoritative and, worse, made it possible to run
+  a "short" config that no longer resembled the production one.
+
+Configurations * add gcafs_verification_short.yaml -- 3 days, fast end-to-end validation * add
+  gcafs_verification_6month.yaml -- 1 May .. 31 Oct 2026 (full archive) * remove
+  gcafs_global_gnch_{20260501_20261031,smoke}.yaml * remove
+  gcafs_global_verification_{20260501_20261031,smoke}.yaml * remove
+  gcafs_gefs_met_aerosol_verification.yaml * remove
+  gcafs_global_era5_statsmaps_20260501_20261031.yaml
+
+The two remaining files carry identical data sources, filters, pairings, statistics and figure set;
+  only sampling differs (model globs and dates, observation date ranges, and the region lists used
+  for figures).
+
+Model coverage added by this consolidation * GEFS control member (gec00, pgrb2s.0p25) for surface
+  meteorology, chosen because pgrb2a has no dewpoint and pgrb2b is ~7x larger. * GEFS-Aerosol for
+  PM2.5, which emits tot_pm25_param193 -- the same name GCAFS uses, so no renaming is needed. * Both
+  are stacked on a `model` dimension against the same observations, so scorecards, ridgelines,
+  radar, Taylor and performance diagrams are head-to-head comparisons rather than separate figures.
+  * ERA5 is retained as a gridded reference for per-cell statistics maps, which point observations
+  cannot produce.
+
+Tests * test_short_and_long_verification_share_structure compares the two configs on data types and
+  filters, pairing fan-in, statistics obs_var/mod_var/metrics, and plot types. Without it the short
+  run silently stops being evidence about the six-month run. *
+  test_verification_suite_is_two_configs fails if a third gcafs_verification*.yaml reappears.
+
+Scripts * add count_config_files.py and count_config_globs.py, which resolve a config's GRIB globs
+  against the filesystem. This caught a real coverage bug: a "[0-9]" day pattern silently matched
+  days 1-9 only. * add check_plot_classes.py and check_upstream_capabilities.py, which verify that
+  every plot class and metric a config names actually resolves in the installed monet-plots /
+  monet-stats.
+
+Housekeeping * .gitignore: cover the suffixed variants a normal run produces
+  (prep_summary_<name>.json, run_*.slurm, scheduler-*.json, stats_*.md). The existing exact-name
+  rules let those appear as untracked noise every run. * drop gefs_gcafs_aeronet_stats.md, a
+  generated statistics output that had been committed by accident.
+
+- **scripts**: Add a mask-set integration check
+  ([`1d91d9c`](https://github.com/bbakernoaa/mdt/commit/1d91d9c56d96b18fc8c36b477cd22e0521964895))
+
+Verifies that MDT's region plumbing works with every mask MONET exposes, including the new
+  simplified global sets.
+
+The 'glb' case is the one worth pinning: it defines a single region, so a run should produce one
+  overall score rather than multiplying work by a region count. The check also confirms that 'all'
+  expands to exactly each mask's own region set, that a subset request is honoured, and that an
+  unknown region is rejected naming the available ones.
+
+### Code Style
+
+- Pass ruff and mypy across codebase with docstrings, pathlib, and lint fixes
+  ([`6414e5a`](https://github.com/bbakernoaa/mdt/commit/6414e5aef728a4ace6541b663909d3777bb99930))
+
+- Replace os.remove/os.replace with Path.unlink/Path.replace - Remove unused imports (urlparse,
+  networkx, json) and variables - Add missing newline-at-EOF and fix f-strings without placeholders
+  - Expand test function docstrings and split compound asserts - Add distributed.* and cartopy.* to
+  mypy ignore_missing_imports - Extract repeated outputs.get() into a single input_future variable -
+  Use writer.get() to guard against missing manifest writer dict - Format long raise lines and
+  string literals to ruff line-length
+
+### Features
+
+- Evs-benchmark evaluation suite, full GHCNh, figure-only outputs
+  ([`21dddcf`](https://github.com/bbakernoaa/mdt/commit/21dddcf9fbb9092e0483829539ac5dac20d59b98))
+
+- uncertainty metrics span error attributes: rmse/mae/mb + crmse (random error), r (pattern skill),
+  ioa_m (agreement); per-metric loss direction (higher-is-better flipped, |bias| target 0);
+  thresholded ETS/CSI/POD via monet-stats callables, labelled metric>=threshold - new figures:
+  soccer/goal diagrams (both models' own scores from bootstrap forecast/control scores), temporal
+  scorecard (metric x valid day), spatial_comparison case panel, conditional bias/quantiles, KDE
+  overlays, diurnal error (hour x lead), fingerprint, station meteograms - paired_frame carries
+  valid time in canonical ravel order; obs_var/mod_var aliases accepted everywhere; multi-panel
+  titles guarded - configs: full GHCNh network (global box), zero .md tables, 38 figures in report
+  order; 6-month twin rebuilt from short (structure-identical) - tests: tests/test_evs_suite.py
+  (11); suite 860 passed
+
+- Forecast lead verification ([#41](https://github.com/bbakernoaa/mdt/pull/41),
+  [`15b4c59`](https://github.com/bbakernoaa/mdt/commit/15b4c59f3f8906a04d90b82b4ec36987dc1ce9ae))
+
+* feat: update gefs and gfs examples to use icechunk access with grib2io
+
+This commit updates the GFS and GEFS verification examples to utilize the new Icechunk
+  virtualization capability. It also enhances the core DAG builder to support Icechunk-specific
+  parameters and robustness settings for cloud-native GRIB2 access.
+
+Key changes: - Modified `src/mdt/dag.py` to automatically set `use_icechunk=True` and propagate
+  robustness parameters (`max_scan_attempts`, `network_timeout`, `max_concurrent_requests`) from the
+  YAML configuration to the data loading tasks. - Updated `src/mdt/tasks/data.py` to correctly
+  handle the new virtualization keys during fallback scenarios. - Updated
+  `docs/examples/gefs_aeronet.yaml` and `docs/examples/gfs_ish_lite.yaml` to demonstrate the new
+  `icechunk` backend configuration. - Enhanced `docs/yaml_format.md` and `docs/examples.md` with
+  descriptions and examples for the new Icechunk and grib2io-related settings.
+
+Key changes: - Modified `src/mdt/dag.py` to automatically set `use_icechunk=True` and propagate
+  robustness parameters (`max_scan_attempts`, `network_timeout`, `max_concurrent_requests`) from the
+  YAML configuration to the data loading tasks. - Updated `src/mdt/tasks/data.py` to correctly
+  handle the new virtualization keys during fallback scenarios by adding them to `vz_keys`. -
+  Updated `docs/examples/gefs_aeronet.yaml` and `docs/examples/gfs_ish_lite.yaml` to demonstrate the
+  new `icechunk` backend configuration. - Enhanced `docs/yaml_format.md` and `docs/examples.md` with
+  descriptions and examples for the new Icechunk and grib2io-related settings. - Updated unit tests
+  to verify proper handling of new Icechunk and robustness parameters.
+
+Tests were verified using a pip-installed environment with dependencies fetched from GitHub as
+  specified in `pyproject.toml`.
+
+* feat: support icechunk-grib2io and direct loading of existing zarr/icechunk stores
+
+This commit fulfills two major enhancements: 1. Updates GEFS and GFS examples to utilize Icechunk
+  virtualization via grib2io, including support for robustness parameters (retries, timeouts). 2.
+  Implements a generic mechanism to load any data source directly from an existing Zarr or Icechunk
+  store (e.g., preprocessed AERONET), bypassing standard monetio readers.
+
+Key changes: - Modified `src/mdt/config.py` to allow 'zarr' as a valid backend. - Enhanced
+  `src/mdt/dag.py` to propagate 'existing_zarr', 'zarr_kwargs', and robustness settings from YAML to
+  tasks. - Updated `src/mdt/tasks/data.py` with a prioritized direct-loading path for existing
+  stores and improved fallback keyword stripping. - Updated documentation (`yaml_format.md`,
+  `examples.md`) and example YAML files. - Expanded unit tests to cover direct loading logic and
+  fixed Hypothesis test deadline issues in the development environment.
+
+Tests were verified in a local environment with all dependencies satisfied.
+
+* Refactor code for improved readability and maintainability
+
+- Added missing import statements and removed unnecessary blank lines in various files. - Simplified
+  conditional checks and error messages for better clarity. - Consolidated multi-line list
+  comprehensions into single lines where appropriate. - Enhanced type checking and error handling in
+  data processing functions. - Updated test assertions for consistency and clarity. - Improved
+  region name sanitization logic and ensured proper handling of unsafe characters. - Ensured that
+  all changes adhere to PEP 8 style guidelines for better code quality.
+
+* fix: update linting rules and improve code readability in tests and engine
+
+* feat: Add AOD statistics documentation and improve icechunk handling
+
+- Introduced new markdown file for AOD statistics (`gefs_aeronet_stats.md`). - Updated
+  `ConfigParser` to require `icechunk_url` or `icechunk_repo` for the `icechunk` backend. - Enhanced
+  `DAGBuilder` to correctly handle `icechunk_url` and streamline virtualizarr parameters. - Modified
+  `EcFlowEngine` to replace `icechunk_repo` with `icechunk_url` in task variables. - Refactored
+  `load_data` function to prefer `icechunk_url` and improve error handling for date ranges. - Added
+  functions to deduplicate time entries in datasets before pairing. - Updated plotting functions to
+  handle new title formatting and ensure proper variable extraction. - Enhanced tests to cover new
+  functionality and ensure backward compatibility with legacy keys.
+
+* feat: Enhance data processing and plotting capabilities
+
+- Added Prefect task wrappers for calculate_reduction and save_data functions in engine.py. -
+  Implemented save_data function to support saving xarray Datasets to Icechunk and Zarr formats in
+  data.py. - Enhanced load_data function to dynamically calculate wind speed from UGRD and VGRD or
+  u_wind and v_wind components. - Improved pair_data function to sort paired datasets by time and
+  preserve duplicate time entries for point observation datasets. - Updated _generate_static_plot to
+  handle profile plotting with interpolation for GFS and IGRA datasets. - Introduced unit tests for
+  save_data and profile plotting functionalities to ensure reliability and correctness.
+
+* feat: Update GFS model configuration and add wind statistics and plots
+
+* fix: update monet-stats dependency URL in pyproject.toml
+
+* feat: ability to save observations and paired data
+
+* Add comprehensive tests for data handling and task execution
+
+- Introduced new tests for artifact loading and saving in `test_ecflow_io.py`, ensuring
+  compatibility with xarray and handling of None values. - Updated `test_ecflow_zarr_store.py` to
+  verify correct script generation for Zarr store variables. - Enhanced `test_extended_tasks.py`
+  with additional checks for metric validation and plot title generation. - Modified
+  `test_gefs_openaq.py` to clarify mock data handling for OpenAQ. - Refined
+  `test_gfs_ish_lite_e2e.py` to ensure task counts and trigger expressions align with the configured
+  DAG. - Improved `test_load_data_zarr_store.py` with new tests for data loading and processing,
+  including handling of Icechunk repositories. - Added tests in `test_pairing_mask.py` for mask
+  application and exception handling. - Created `test_save_dataarray.py` to validate DataArray
+  persistence. - Updated `test_tasks.py` to reject invalid data types and ensure proper provenance
+  tracking. - Enhanced `test_ufs_airnow.py` and `test_viirs_aod.py` with mock ESMF manager to
+  isolate tests from global state. - Updated dependencies in `uv.lock` to reflect changes in the
+  prefect package version.
+
+* feat: update Python version to 3.12 and improve configuration validation messages
+
+* fix: improve error handling and logging in load_data function
+
+* feat: update documentation and statistics files; enhance .gitignore for new directories
+
+* feat: enhance load_data function to support as_xarray and VirtualiZarr ingestion options for
+  readers
+
+* feat: enhance load_data to retry without rejected options and add corresponding tests
+
+* feat: add time coordinate promotion for concatenated GRIB2 files and corresponding tests
+
+* feat: enhance YAML configuration and data handling for local GRIB2 files; improve pairing logic
+  and time coordinate normalization
+
+* refactor: improve error handling and variable naming in configuration and data processing
+  functions
+
+* fix(ecflow): load pairing artifacts and preserve model dimensions
+
+* fix(statistics): require explicit consent for unweighted fallback
+
+* build: pin MONET revisions and use frozen development environments
+
+* fix(pairing): forward masks through Prefect and ecFlow engines
+
+* fix(prefect): resolve nested model futures before serial pairing
+
+* fix(types): resolve strict mypy errors across workflow tasks
+
+* fix(data): repair reader compatibility and offline regression coverage
+
+* test: separate offline CI from opt-in live integrations
+
+* fix(ci): update checkout step to handle pull requests from forks
+
+* fix(release): set changelog template directory to 'templates'
+
+* fix(dependencies): update ruff and mypy versions in pre-commit config; improve code reliability
+  fix(data): correct valid_time assignment in promote_time_coordinate function fix(statistics):
+  streamline call_kwargs construction and improve logging for unweighted metrics test: add
+  comprehensive tests for pairing configuration and model statistics handling
+
+fix(tests): enhance test coverage for Prefect integration and xarray type contracts
+
+* chore(release): v0.1.0
+
+* fix(icechunk): register virtual chunk containers for local-file references ## Problem
+
+`_open_via_icechunk` in `monetio/readers/drivers.py` only collected `s3://` and `http(s)://` URL
+  prefixes when registering icechunk `VirtualChunkContainer`s. Local-file virtual manifests
+  reference data as `file:///abs/path` URLs (or plain absolute paths), so **no container was
+  registered** for them and virtualizarr refused to write the store:
+
+``` ValueError: No Virtual Chunk Containers set ```
+
+This blocks using icechunk virtual references for local GRIB files (e.g. model output already on
+  shared HPC storage), which is the natural zero-copy path for local data — remote data should be
+  materialized, but local files only need byte-range references.
+
+## Fix
+
+- Collect local manifest paths (`file://` URLs and plain absolute paths), grouped by top-level
+  directory. - Register one `icechunk.local_filesystem_store(root)` container per root with
+  `url_prefix="file:///<root>/"`. - Include local prefixes in `authorize_virtual_chunk_access`. -
+  Remote s3/http handling is unchanged. Removed the dead `local_filesystem_store()` fallback (it was
+  missing the now-required `path` argument and could never be reached, since `unique_prefixes` only
+  ever held s3/http prefixes).
+
+## Tests
+
+New `tests/test_icechunk_local_refs.py`: - `file://` URL manifests get a local container and the
+  store writes successfully - plain absolute paths get a local container - data round-trip: values
+  read back through the stored references match the source bytes
+
+``` tests/test_icechunk_local_refs.py ... 3 passed tests/test_gfs.py tests/test_grib2.py
+  tests/test_drivers_grib2io_s3.py ... 26 passed, 1 skipped, 4 xfailed ```
+
+Verified end-to-end with 63 local GEFS-aerosol GRIB files: virtual references written in ~2 s with
+  no data copy, and the dataset reads back through the icechunk store.
+
+## Notes
+
+- Targets `feature/v1` because the v1 reader architecture (`_open_via_icechunk`) does not exist on
+  upstream `develop` (0.4.1). - Container roots are top-level directories (e.g. `file:///gpfs/`),
+  keeping the container count small for large file sets; access is authorized per prefix as before.
+
+* chore: remove accidentally committed slurm job output files
+
+* style: pass ruff and mypy across codebase with docstrings, pathlib, and lint fixes
+
+- Replace os.remove/os.replace with Path.unlink/Path.replace - Remove unused imports (urlparse,
+  networkx, json) and variables - Add missing newline-at-EOF and fix f-strings without placeholders
+  - Expand test function docstrings and split compound asserts - Add distributed.* and cartopy.* to
+  mypy ignore_missing_imports - Extract repeated outputs.get() into a single input_future variable -
+  Use writer.get() to guard against missing manifest writer dict - Format long raise lines and
+  string literals to ruff line-length
+
+* feat: implement family registry, grouped stats, and verification figures for GCAFS met evaluation
+  (feature 002)
+
+* chore(examples): consolidate the GCAFS verification suite to two configurations
+
+The evaluation suite had grown to six overlapping configurations plus a pile of untracked run
+  artifacts, which made it unclear which file was authoritative and, worse, made it possible to run
+  a "short" config that no longer resembled the production one.
+
+Configurations * add gcafs_verification_short.yaml -- 3 days, fast end-to-end validation * add
+  gcafs_verification_6month.yaml -- 1 May .. 31 Oct 2026 (full archive) * remove
+  gcafs_global_gnch_{20260501_20261031,smoke}.yaml * remove
+  gcafs_global_verification_{20260501_20261031,smoke}.yaml * remove
+  gcafs_gefs_met_aerosol_verification.yaml * remove
+  gcafs_global_era5_statsmaps_20260501_20261031.yaml
+
+The two remaining files carry identical data sources, filters, pairings, statistics and figure set;
+  only sampling differs (model globs and dates, observation date ranges, and the region lists used
+  for figures).
+
+Model coverage added by this consolidation * GEFS control member (gec00, pgrb2s.0p25) for surface
+  meteorology, chosen because pgrb2a has no dewpoint and pgrb2b is ~7x larger. * GEFS-Aerosol for
+  PM2.5, which emits tot_pm25_param193 -- the same name GCAFS uses, so no renaming is needed. * Both
+  are stacked on a `model` dimension against the same observations, so scorecards, ridgelines,
+  radar, Taylor and performance diagrams are head-to-head comparisons rather than separate figures.
+  * ERA5 is retained as a gridded reference for per-cell statistics maps, which point observations
+  cannot produce.
+
+Tests * test_short_and_long_verification_share_structure compares the two configs on data types and
+  filters, pairing fan-in, statistics obs_var/mod_var/metrics, and plot types. Without it the short
+  run silently stops being evidence about the six-month run. *
+  test_verification_suite_is_two_configs fails if a third gcafs_verification*.yaml reappears.
+
+Scripts * add count_config_files.py and count_config_globs.py, which resolve a config's GRIB globs
+  against the filesystem. This caught a real coverage bug: a "[0-9]" day pattern silently matched
+  days 1-9 only. * add check_plot_classes.py and check_upstream_capabilities.py, which verify that
+  every plot class and metric a config names actually resolves in the installed monet-plots /
+  monet-stats.
+
+Housekeeping * .gitignore: cover the suffixed variants a normal run produces
+  (prep_summary_<name>.json, run_*.slurm, scheduler-*.json, stats_*.md). The existing exact-name
+  rules let those appear as untracked noise every run. * drop gefs_gcafs_aeronet_stats.md, a
+  generated statistics output that had been committed by accident.
+
+* chore(scripts): add a mask-set integration check
+
+Verifies that MDT's region plumbing works with every mask MONET exposes, including the new
+  simplified global sets.
+
+The 'glb' case is the one worth pinning: it defines a single region, so a run should produce one
+  overall score rather than multiplying work by a region count. The check also confirms that 'all'
+  expands to exactly each mask's own region set, that a subset request is honoured, and that an
+  unknown region is rejected naming the available ones.
+
+* feat: add bounded Dask verification on Slurm
+
+Run lazy MONET v3 AXIS pairing in a shared Dask pool inside the granted allocation. Bound stage
+  concurrency, publish reusable window checkpoints, and stream final Zarr exports.
+
+Document a Gaea pilot and test scientific parity, prepared Zarr and Icechunk inputs, and checkpoint
+  publication after worker loss.
+
+* feat: verify overlapping forecast leads in bounded MDT runs
+
+Recover local NetCDF forecast cycles from a manifest during prep. Delegate nearest-time matching and
+  forecast provenance to MONET, and schedule separate lead outputs under the existing Dask limits.
+
+Verified against the local MONET forecast matching commit 6b4e47d11c01b78d40b32d413671f0d2f5edba91.
+
+* fix(ci): satisfy MDT type checks
+
+* fix(ci): lock compatible MONET and plotting revisions
+
+---------
+
+Co-authored-by: bbakernoaa <22104759+bbakernoaa@users.noreply.github.com>
+
+Co-authored-by: semantic-release <semantic-release>
+
+Co-authored-by: Barry Baker <78wrcn9kh8@privaterelay.appleid.com>
+
+- Implement family registry, grouped stats, and verification figures for GCAFS met evaluation
+  (feature 002)
+  ([`1d165f8`](https://github.com/bbakernoaa/mdt/commit/1d165f8e129b53189499f355814402bb11267825))
+
+- Metviewer DIFF scorecards, paired bootstrap uncertainty, lead-time hierarchy fixes
+  ([`49e947e`](https://github.com/bbakernoaa/mdt/commit/49e947e9d16201fd18b9e862fedb3731f37264c4))
+
+- uncertainty tasks: paired_block_bootstrap fan-out across cluster workers; cells are
+  direction-adjusted model-vs-model score differences (negative = forecast better); mb compares
+  |bias| via target=0 mode - metviewer plot type drives monet-plots metviewer_style renderer -
+  pairing: per-lead partitions for overlapping cycles; lead labels attach against the source time
+  axis (not sample count) - statistics: uncertainty dispatch before per-model recursion; grouped
+  path honors explicit dim; region labels attached via MONET when mask differs - allocation-mode
+  compute strips stale virtual-reference kwargs (shared VIRTUAL_REFERENCE_KWARGS with prep) -
+  examples: giorgi regions, n_boot 2000, full-node worker layout
+
+### Performance Improvements
+
+- Compact bootstrap cell payloads + cap native thread pools in allocation
+  ([`76f4bf7`](https://github.com/bbakernoaa/mdt/commit/76f4bf77518f26fa8f1216b3b90d8cf4b90f97d8))
+
+- uncertainty jobs carry only stacked float32 sample arrays, never region Datasets: client.map
+  routes args through the scheduler, and full datasets stalled its event loop ~51s -> worker_client
+  timeouts -> FutureCancelledError - allocation main sets OMP/OPENBLAS/MKL/NUMEXPR threads=1
+  (setdefault): 24 ranks/node each defaulting to 192 native threads oversubscribed the node -
+  verified: job 224184042 COMPLETED 15:20 on 4 full nodes (94 workers), n_boot=2000, all 6 METviewer
+  scorecards; baseline 25:39 with n_boot=2000 on 14 workers, prior full-node attempt died at 15:39
+
+### Refactoring
+
+- Updates ([#39](https://github.com/bbakernoaa/mdt/pull/39),
+  [`62b1255`](https://github.com/bbakernoaa/mdt/commit/62b125553dc4364f64b8b50c2685b93c6255a438))
+
+* feat: update gefs and gfs examples to use icechunk access with grib2io
+
+This commit updates the GFS and GEFS verification examples to utilize the new Icechunk
+  virtualization capability. It also enhances the core DAG builder to support Icechunk-specific
+  parameters and robustness settings for cloud-native GRIB2 access.
+
+Key changes: - Modified `src/mdt/dag.py` to automatically set `use_icechunk=True` and propagate
+  robustness parameters (`max_scan_attempts`, `network_timeout`, `max_concurrent_requests`) from the
+  YAML configuration to the data loading tasks. - Updated `src/mdt/tasks/data.py` to correctly
+  handle the new virtualization keys during fallback scenarios. - Updated
+  `docs/examples/gefs_aeronet.yaml` and `docs/examples/gfs_ish_lite.yaml` to demonstrate the new
+  `icechunk` backend configuration. - Enhanced `docs/yaml_format.md` and `docs/examples.md` with
+  descriptions and examples for the new Icechunk and grib2io-related settings.
+
+Key changes: - Modified `src/mdt/dag.py` to automatically set `use_icechunk=True` and propagate
+  robustness parameters (`max_scan_attempts`, `network_timeout`, `max_concurrent_requests`) from the
+  YAML configuration to the data loading tasks. - Updated `src/mdt/tasks/data.py` to correctly
+  handle the new virtualization keys during fallback scenarios by adding them to `vz_keys`. -
+  Updated `docs/examples/gefs_aeronet.yaml` and `docs/examples/gfs_ish_lite.yaml` to demonstrate the
+  new `icechunk` backend configuration. - Enhanced `docs/yaml_format.md` and `docs/examples.md` with
+  descriptions and examples for the new Icechunk and grib2io-related settings. - Updated unit tests
+  to verify proper handling of new Icechunk and robustness parameters.
+
+Tests were verified using a pip-installed environment with dependencies fetched from GitHub as
+  specified in `pyproject.toml`.
+
+* feat: support icechunk-grib2io and direct loading of existing zarr/icechunk stores
+
+This commit fulfills two major enhancements: 1. Updates GEFS and GFS examples to utilize Icechunk
+  virtualization via grib2io, including support for robustness parameters (retries, timeouts). 2.
+  Implements a generic mechanism to load any data source directly from an existing Zarr or Icechunk
+  store (e.g., preprocessed AERONET), bypassing standard monetio readers.
+
+Key changes: - Modified `src/mdt/config.py` to allow 'zarr' as a valid backend. - Enhanced
+  `src/mdt/dag.py` to propagate 'existing_zarr', 'zarr_kwargs', and robustness settings from YAML to
+  tasks. - Updated `src/mdt/tasks/data.py` with a prioritized direct-loading path for existing
+  stores and improved fallback keyword stripping. - Updated documentation (`yaml_format.md`,
+  `examples.md`) and example YAML files. - Expanded unit tests to cover direct loading logic and
+  fixed Hypothesis test deadline issues in the development environment.
+
+Tests were verified in a local environment with all dependencies satisfied.
+
+* Refactor code for improved readability and maintainability
+
+- Added missing import statements and removed unnecessary blank lines in various files. - Simplified
+  conditional checks and error messages for better clarity. - Consolidated multi-line list
+  comprehensions into single lines where appropriate. - Enhanced type checking and error handling in
+  data processing functions. - Updated test assertions for consistency and clarity. - Improved
+  region name sanitization logic and ensured proper handling of unsafe characters. - Ensured that
+  all changes adhere to PEP 8 style guidelines for better code quality.
+
+* fix: update linting rules and improve code readability in tests and engine
+
+* feat: Add AOD statistics documentation and improve icechunk handling
+
+- Introduced new markdown file for AOD statistics (`gefs_aeronet_stats.md`). - Updated
+  `ConfigParser` to require `icechunk_url` or `icechunk_repo` for the `icechunk` backend. - Enhanced
+  `DAGBuilder` to correctly handle `icechunk_url` and streamline virtualizarr parameters. - Modified
+  `EcFlowEngine` to replace `icechunk_repo` with `icechunk_url` in task variables. - Refactored
+  `load_data` function to prefer `icechunk_url` and improve error handling for date ranges. - Added
+  functions to deduplicate time entries in datasets before pairing. - Updated plotting functions to
+  handle new title formatting and ensure proper variable extraction. - Enhanced tests to cover new
+  functionality and ensure backward compatibility with legacy keys.
+
+* feat: Enhance data processing and plotting capabilities
+
+- Added Prefect task wrappers for calculate_reduction and save_data functions in engine.py. -
+  Implemented save_data function to support saving xarray Datasets to Icechunk and Zarr formats in
+  data.py. - Enhanced load_data function to dynamically calculate wind speed from UGRD and VGRD or
+  u_wind and v_wind components. - Improved pair_data function to sort paired datasets by time and
+  preserve duplicate time entries for point observation datasets. - Updated _generate_static_plot to
+  handle profile plotting with interpolation for GFS and IGRA datasets. - Introduced unit tests for
+  save_data and profile plotting functionalities to ensure reliability and correctness.
+
+* feat: Update GFS model configuration and add wind statistics and plots
+
+* fix: update monet-stats dependency URL in pyproject.toml
+
+* feat: ability to save observations and paired data
+
+* Add comprehensive tests for data handling and task execution
+
+- Introduced new tests for artifact loading and saving in `test_ecflow_io.py`, ensuring
+  compatibility with xarray and handling of None values. - Updated `test_ecflow_zarr_store.py` to
+  verify correct script generation for Zarr store variables. - Enhanced `test_extended_tasks.py`
+  with additional checks for metric validation and plot title generation. - Modified
+  `test_gefs_openaq.py` to clarify mock data handling for OpenAQ. - Refined
+  `test_gfs_ish_lite_e2e.py` to ensure task counts and trigger expressions align with the configured
+  DAG. - Improved `test_load_data_zarr_store.py` with new tests for data loading and processing,
+  including handling of Icechunk repositories. - Added tests in `test_pairing_mask.py` for mask
+  application and exception handling. - Created `test_save_dataarray.py` to validate DataArray
+  persistence. - Updated `test_tasks.py` to reject invalid data types and ensure proper provenance
+  tracking. - Enhanced `test_ufs_airnow.py` and `test_viirs_aod.py` with mock ESMF manager to
+  isolate tests from global state. - Updated dependencies in `uv.lock` to reflect changes in the
+  prefect package version.
+
+* feat: update Python version to 3.12 and improve configuration validation messages
+
+* fix: improve error handling and logging in load_data function
+
+* feat: update documentation and statistics files; enhance .gitignore for new directories
+
+* feat: enhance load_data function to support as_xarray and VirtualiZarr ingestion options for
+  readers
+
+* feat: enhance load_data to retry without rejected options and add corresponding tests
+
+* feat: add time coordinate promotion for concatenated GRIB2 files and corresponding tests
+
+* feat: enhance YAML configuration and data handling for local GRIB2 files; improve pairing logic
+  and time coordinate normalization
+
+* refactor: improve error handling and variable naming in configuration and data processing
+  functions
+
+* fix(ecflow): load pairing artifacts and preserve model dimensions
+
+* fix(statistics): require explicit consent for unweighted fallback
+
+* build: pin MONET revisions and use frozen development environments
+
+* fix(pairing): forward masks through Prefect and ecFlow engines
+
+* fix(prefect): resolve nested model futures before serial pairing
+
+* fix(types): resolve strict mypy errors across workflow tasks
+
+* fix(data): repair reader compatibility and offline regression coverage
+
+* test: separate offline CI from opt-in live integrations
+
+* fix(ci): update checkout step to handle pull requests from forks
+
+* fix(release): set changelog template directory to 'templates'
+
+* fix(dependencies): update ruff and mypy versions in pre-commit config; improve code reliability
+  fix(data): correct valid_time assignment in promote_time_coordinate function fix(statistics):
+  streamline call_kwargs construction and improve logging for unweighted metrics test: add
+  comprehensive tests for pairing configuration and model statistics handling
+
+fix(tests): enhance test coverage for Prefect integration and xarray type contracts
+
+* chore(release): v0.1.0
+
+---------
+
+Co-authored-by: bbakernoaa <22104759+bbakernoaa@users.noreply.github.com>
+
+Co-authored-by: semantic-release <semantic-release>
+
+
 ## v0.1.0 (2026-10-22)
 
 ### Bug Fixes
