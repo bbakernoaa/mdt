@@ -950,8 +950,10 @@ execution:
     ntasks_per_node: 24
     cpus_per_task: 8
     # 2000 bootstrap resamples per cell (so the 99.9% significance tier is
-    # expressible); each cell is its own Dask task on the cluster.
-    walltime: "01:00:00"
+    # expressible); each cell is its own Dask task on the cluster. All 41
+    # leads x the FULL GHCNh network needs more pairing headroom than the
+    # daily-lead subset did.
+    walltime: "02:00:00"
     account: bil-fire3
     partition: batch
     slurm_cluster: c6
