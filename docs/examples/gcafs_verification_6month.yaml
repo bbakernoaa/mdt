@@ -957,13 +957,20 @@ execution:
       mode: local
       workers: 1
   allocation:
-    # Gaea C6 nodes have 192 cores. 24 srun ranks x 8 threads = 192 cores per
-    # node; 4 nodes = 96 ranks: 1 scheduler + 1 client + 94 Dask workers, all
-    # inside ONE reservation (no per-worker job submissions). Bootstrap cells
-    # fan out across ALL workers via worker_client (uncertainty._run_jobs).
+    # Gaea C6 nodes have 192 cores and ~188 GiB RAM. 8 srun ranks x 24 threads
+    # = 192 cores per node; 4 nodes = 32 ranks: 1 scheduler + 1 client + 30
+    # Dask workers, all inside ONE reservation (no per-worker job
+    # submissions). Bootstrap cells fan out across ALL workers via
+    # worker_client (uncertainty._run_jobs).
+    #
+    # 8 ranks/node (not 24): the full-network pairing MATERIALIZES each paired
+    # dataset on ONE worker, and the gridded ERA5 pairing is tens of GB. Fewer,
+    # larger workers keep two such tasks from oversubscribing a node's RAM
+    # (24 ranks each claiming the whole node OOM-killed the first attempt).
+    # mdt.allocation now caps every worker at node RAM / ranks-per-node.
     nodes: 4
-    ntasks_per_node: 24
-    cpus_per_task: 8
+    ntasks_per_node: 8
+    cpus_per_task: 24
     # 2000 bootstrap resamples per cell (so the 99.9% significance tier is
     # expressible); each cell is its own Dask task on the cluster. All 41
     # leads x the FULL GHCNh network needs more pairing headroom than the

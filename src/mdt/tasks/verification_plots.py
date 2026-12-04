@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping
+from typing import Any, Dict, Iterable, List, Mapping, cast
 
 import numpy as np
 import pandas as pd
@@ -1247,7 +1247,23 @@ def plot_spatial_comparison(name: str, data: Any, kwargs: Dict[str, Any]) -> Any
 
     mod = resolve_model_role(data, str(mod))
     if when is None:
-        snapshot = data.isel(time=data.sizes["time"] // 2)
+        # The middle valid time is the default case-study snapshot, but the
+        # reference analysis may cover fewer days than the forecast leads
+        # reach (ERA5 two days vs day-5 leads): the middle time can then have
+        # an all-NaN observation side. Pick the time nearest the middle where
+        # BOTH sides carry finite values.
+        other_dims = [d for d in data.dims if d != "time"]
+        obs_finite = cast(xr.DataArray, np.isfinite(data[str(obs)])).any(dim=other_dims).values
+        mod_finite = cast(xr.DataArray, np.isfinite(data[mod])).any(dim=other_dims).values
+        usable = np.flatnonzero(obs_finite & mod_finite)
+        if usable.size == 0:
+            raise ValueError(
+                f"Spatial comparison '{name}': no valid time has finite values on both sides; "
+                "check the observation window covers the model valid times."
+            )
+        middle = data.sizes["time"] // 2
+        pick = int(usable[np.argmin(np.abs(usable - middle))])
+        snapshot = data.isel(time=pick)
     else:
         snapshot = data.sel(time=when, method="nearest")
     obs_da = snapshot[str(obs)]

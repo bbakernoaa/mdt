@@ -147,6 +147,34 @@ def main(argv: Optional[List[str]] = None) -> None:
 
         worker_options = bounded_worker_options(info, allocation_cfg, affinity)
         worker_options["resources"] = {WORKER_SLOT: 1}
+    else:
+        # Each rank otherwise claims the WHOLE node's RAM (memory_limit="auto"),
+        # so N ranks per node oversubscribe physical memory N-fold and the
+        # kernel OOM-kills workers mid-task (observed: 24 ranks x 188 GiB claims
+        # on a 188 GiB node -> SIGBUS/SIGTERM cascade). Give every rank an
+        # honest share; an explicit worker_memory_limit wins.
+        override = allocation_cfg.get("worker_memory_limit")
+        if override:
+            worker_options["memory_limit"] = parse_bytes(override)
+        else:
+            import psutil
+
+            tasks_per_node = int(os.environ.get("SLURM_NTASKS_PER_NODE", "0"))
+            if tasks_per_node <= 0:
+                # SLURM_TASKS_PER_NODE looks like "8(x4)" (count, optionally
+                # repeated per node group); take the first count.
+                raw = os.environ.get("SLURM_TASKS_PER_NODE", "")
+                tasks_per_node = int(raw.split("(")[0].split(",")[0]) if raw else 0
+            if tasks_per_node <= 0:
+                tasks_per_node = max(info.ntasks // max(info.num_nodes, 1), 1)
+            node_memory = psutil.virtual_memory().total
+            worker_options["memory_limit"] = max(node_memory // tasks_per_node, 1 << 30)
+            logger.info(
+                "Per-worker memory limit: %s (%d ranks/node of %s node RAM).",
+                worker_options["memory_limit"],
+                tasks_per_node,
+                node_memory,
+            )
     if interface:
         worker_options["interface"] = interface
     scheduler_options: Dict[str, Any] = {}
