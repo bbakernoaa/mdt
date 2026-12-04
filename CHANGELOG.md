@@ -1,6 +1,29 @@
 # CHANGELOG
 
 
+## v0.2.2 (2026-12-04)
+
+### Bug Fixes
+
+- **pairing**: Bound gridded-reference memory with a lead subset
+  ([`0a2b45b`](https://github.com/bbakernoaa/mdt/commit/0a2b45baeda85e170abb823653202d1da5b7c31c))
+
+The second all-leads compute run (224239820) still OOM-killed a worker: the gridded ERA5 pairing
+  expands to EVERY observation time for EVERY lead, so its size grows as leads x obs_times x grid
+  (41 x 48 x ~1M points) and one worker's unmanaged memory blew past the node even with honest
+  per-worker limits. The ERA5 branch only feeds spatial statsmaps and one case panel -- it needs no
+  lead resolution.
+
+Add a pairing-level `lead_time` subset (hours): pair_data pops it and keeps only the matching
+  forecast records on the source (single or multi-model) before pairing, normalizing timedelta leads
+  to hours. Sources without a lead axis pass through. The verification example samples daily leads
+  [0,24,48,72,96,120] for pair_era5_grid, cutting that pairing ~7x without re-preparing the source
+  store; the met head-to-head keeps all 41 leads.
+
+Test: test_pairing_lead_subset_selects_requested_hours. Twin rebuilt with the same subset.
+  pre-commit + CI-parity mypy green; lead/example/pairing tests 114 passed.
+
+
 ## v0.2.1 (2026-12-04)
 
 ### Bug Fixes
